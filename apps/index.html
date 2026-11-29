@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>오준 도구함 · 릴스 편집기 & 숏드라마 스튜디오</title>
+<meta name="description" content="브라우저에서 바로 쓰는 오준 님의 도구 — 릴스 편집기, 숏드라마 스튜디오">
+<meta name="theme-color" content="#0b1018">
+<style>
+  :root{
+    --bg:#070b12; --card:#121b28; --card2:#0e1622; --line:#24334a;
+    --text:#e8eef8; --muted:#9db0c9; --accent:#4d9fff; --accent2:#ff7a59;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    min-height:100vh; background:
+      radial-gradient(900px 500px at 15% -10%, rgba(77,159,255,.18), transparent 60%),
+      radial-gradient(700px 400px at 95% 0%, rgba(255,122,89,.14), transparent 55%),
+      var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    padding:clamp(20px,5vw,56px) clamp(16px,4vw,40px);
+    display:flex; flex-direction:column; align-items:center;
+  }
+  .wrap{width:min(980px,100%)}
+  header{margin-bottom:clamp(22px,4vw,40px)}
+  .eyebrow{
+    display:inline-flex; align-items:center; gap:8px;
+    font-size:12px; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--accent); font-weight:700;
+    background:rgba(77,159,255,.1); border:1px solid rgba(77,159,255,.28);
+    padding:6px 12px; border-radius:999px;
+  }
+  h1{
+    margin:16px 0 10px; font-size:clamp(28px,6vw,46px); line-height:1.15;
+    letter-spacing:-.02em; font-weight:800;
+  }
+  h1 span{color:var(--muted); font-weight:700}
+  .lede{margin:0; color:var(--muted); font-size:clamp(14px,2.4vw,17px); line-height:1.65; max-width:62ch}
+  .grid{
+    display:grid; gap:clamp(14px,2.5vw,22px); grid-template-columns:1fr;
+    margin-top:clamp(26px,4vw,38px);
+  }
+  @media(min-width:760px){ .grid{grid-template-columns:1fr 1fr} }
+  a.card{
+    position:relative; display:flex; flex-direction:column; gap:14px;
+    text-decoration:none; color:inherit;
+    background:linear-gradient(180deg,var(--card),var(--card2));
+    border:1px solid var(--line); border-radius:20px;
+    padding:clamp(20px,3vw,28px);
+    box-shadow:0 18px 40px -28px rgba(0,0,0,.9);
+    transition:transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+  }
+  a.card:hover, a.card:focus-visible{
+    transform:translateY(-3px); border-color:rgba(77,159,255,.55);
+    box-shadow:0 24px 50px -26px rgba(77,159,255,.45); outline:none;
+  }
+  .icon{
+    width:52px;height:52px;border-radius:14px;display:grid;place-items:center;
+    font-size:26px; background:rgba(77,159,255,.12); border:1px solid rgba(77,159,255,.3);
+  }
+  .card h2{margin:0; font-size:clamp(19px,3vw,23px); letter-spacing:-.01em}
+  .card p{margin:0; color:var(--muted); font-size:14.5px; line-height:1.65}
+  .tags{display:flex; flex-wrap:wrap; gap:6px; margin-top:2px}
+  .tag{
+    font-size:11.5px; color:#bcd0e8; background:#121b28;
+    border:1px solid var(--line); border-radius:999px; padding:4px 10px;
+  }
+  .cta{
+    margin-top:auto; display:inline-flex; align-items:center; gap:8px;
+    font-weight:700; font-size:14.5px; color:var(--accent);
+  }
+  .cta::after{content:"→"; transition:transform .18s ease}
+  a.card:hover .cta::after{transform:translateX(4px)}
+  .note{
+    margin-top:clamp(26px,4vw,40px); padding:16px 18px;
+    border:1px dashed var(--line); border-radius:14px;
+    color:var(--muted); font-size:13px; line-height:1.7;
+  }
+  .note b{color:var(--text); font-weight:700}
+  footer{
+    width:min(980px,100%); margin-top:auto; padding-top:clamp(28px,5vw,44px);
+    color:#6f8098; font-size:12.5px; display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;
+  }
+  footer a{color:#8fa6c2; text-decoration:none}
+  footer a:hover{color:var(--text)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">OJUN TOOLS</div>
+    <h1>오준 도구함 <span>— 브라우저에서 바로</span></h1>
+    <p class="lede">설치도 빌드도 없이 링크만 열면 되는 웹 앱 두 개입니다. 휴대폰에서도 그대로 동작합니다.</p>
+  </header>
+
+  <main class="grid">
+    <a class="card" href="./reels-editor/">
+      <div class="icon" aria-hidden="true">🎬</div>
+      <h2>릴스 편집기</h2>
+      <p>영상을 끌어다 놓고 컷 편집, 구간 선택, 자막 디자인까지 한 화면에서. 폰트·외곽선·그림자·배지 프리셋으로 세로 릴스 자막을 바로 뽑습니다.</p>
+      <div class="tags">
+        <span class="tag">컷 편집</span><span class="tag">구간 선택</span><span class="tag">자막 디자인</span><span class="tag">내보내기</span>
+      </div>
+      <div class="cta">릴스 편집기 열기</div>
+    </a>
+
+    <a class="card" href="./short-drama-studio/">
+      <div class="icon" aria-hidden="true">🎥</div>
+      <h2>숏드라마 스튜디오</h2>
+      <p>세로 9:16 숏드라마를 대본 → 바이블 → 에셋 → 키프레임 → 영상까지 5단계로. 컷별 카메라 모션과 자막 타임라인, 모델별 예상 크레딧까지 계산해 줍니다.</p>
+      <div class="tags">
+        <span class="tag">9:16 대본</span><span class="tag">캐릭터 바이블</span><span class="tag">키프레임</span><span class="tag">크레딧 계산</span>
+      </div>
+      <div class="cta">숏드라마 스튜디오 열기</div>
+    </a>
+  </main>
+
+  <div class="note">
+    <b>기록과 키는 이 브라우저에만 남습니다.</b> 작업 내용은 브라우저 저장소(localStorage)에 저장되고, 서버로 올라가지 않습니다. DeepSeek·VidoGrid API 키는 각 앱의 <b>API 설정</b>에서 넣으면 그 브라우저에만 보관됩니다(HTML 파일에는 키가 들어 있지 않습니다).
+  </div>
+</div>
+
+<footer>
+  <span>오준 도구함 · GitHub Pages</span>
+  <span><a href="https://github.com/bestoj0321-web">@bestoj0321-web</a></span>
+</footer>
+</body>
+</html>
