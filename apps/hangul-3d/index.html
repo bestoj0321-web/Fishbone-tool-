@@ -173,6 +173,9 @@
 </head>
 <body>
 
+    <!-- 음성 클립 재생용 오디오 엘리먼트 (아이폰 인앱 브라우저 대비) -->
+    <audio id="voice-audio" preload="auto" playsinline webkit-playsinline style="display:none"></audio>
+
     <!-- Three.js 3D 캔버스 컨테이너 -->
     <div id="canvas-container"></div>
 
@@ -185,6 +188,9 @@
             <button id="btn-start-game" class="jelly-btn w-full py-4 sm:py-5 bg-gradient-to-b from-yellow-300 to-amber-400 text-amber-950 text-3xl sm:text-4xl tracking-wide">
                 놀이 시작하기! ▶
             </button>
+            <p class="text-xs sm:text-sm text-slate-500 leading-snug mt-3">
+                소리가 안 들리면 볼륨을 올리고,<br>아이폰은 옆면의 <b>무음 스위치</b>를 확인해 주세요.
+            </p>
         </div>
     </div>
 
@@ -347,6 +353,9 @@
         </div>
     </div>
 
+    <!-- 음성 클립 목록 (생성 스크립트가 만든 토큰→파일 매핑) -->
+    <script src="audio/clips.js?v=1"></script>
+
     <script>
         /**
          * =====================================================================
@@ -481,7 +490,194 @@
 
         /**
          * =====================================================================
-         * 2. Web Audio API 효과음 & 오르골 BGM + Web Speech API 음성 안내
+         * 2-1. 한국어 음성 클립 재생기 (audio/clips.js + audio/*.mp3)
+         *  - 1순위: 미리 디코딩한 클립을 Web Audio 로 이어 붙여 재생 (끊김 없는 문장)
+         *  - 2순위: <audio> 엘리먼트 연속 재생 (Web Audio 가 막힌 인앱 브라우저 대비)
+         *  - 3순위: 브라우저 음성합성(speechSynthesis)
+         * =====================================================================
+         */
+        const VOICE_CLIPS = window.VOICE_CLIPS || {};
+        const VOICE_HOT = [
+            '안녕! 자음과 모음을 합쳐서 글자를 만들어 보아요!',
+            '어떤 글자일까요?', '찾아보세요!', '어디 있을까요?', '만나서,', '합치면,',
+            '힌트!', '합쳐진 글자예요!', '앗! 이건 다른 글자예요. 다시 찾아볼까요?',
+            '우와! 별 스티커 다섯 개를 다 모았어요! 정말 대단해요!'
+        ];
+
+        class VoiceEngine {
+            constructor() {
+                this.ctx = null;
+                this.gain = null;
+                this.buffers = new Map();   // 토큰 → AudioBuffer
+                this.raw = new Map();       // 토큰 → ArrayBuffer
+                this.pending = new Map();
+                this.sources = [];
+                this.failed = new Set();
+                this.audioEl = document.getElementById('voice-audio');
+                this.unlocked = false;
+                this.lastTotal = 0;
+            }
+
+            attach(ctx) {
+                if (!ctx) return;
+                this.ctx = ctx;
+                if (!this.gain) {
+                    this.gain = ctx.createGain();
+                    this.gain.gain.value = 1.0;
+                    this.gain.connect(ctx.destination);
+                }
+            }
+
+            url(token) {
+                const id = VOICE_CLIPS[token];
+                return id ? `audio/${id}.mp3` : null;
+            }
+
+            // 재생 우선순위: 고정 문구 → 자음 이름 → 모음 → 나머지
+            order() {
+                if (this._order) return this._order;
+                const list = [];
+                const seen = new Set();
+                const add = t => { if (VOICE_CLIPS[t] && !seen.has(t)) { seen.add(t); list.push(t); } };
+                VOICE_HOT.forEach(add);
+                CONSONANTS.forEach(c => { add(c.name); add(c.name + '과'); });
+                VOWELS.forEach(v => { add(v.sound); add(v.sound + '가'); });
+                PRAISE_PHRASES.forEach(p => add(p));
+                CONSONANTS.forEach((c, ci) => {
+                    VOWELS.forEach((v, vi) => add(combineHangul(ci, vi)));
+                });
+                Object.keys(VOICE_CLIPS).forEach(add);
+                this._order = list;
+                return list;
+            }
+
+            fetchRaw(token) {
+                if (this.raw.has(token)) return Promise.resolve(this.raw.get(token));
+                if (this.pending.has(token)) return this.pending.get(token);
+                const url = this.url(token);
+                if (!url) return Promise.resolve(null);
+                const p = fetch(url, { cache: 'force-cache' })
+                    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+                    .then(ab => { this.raw.set(token, ab); this.pending.delete(token); return ab; })
+                    .catch(() => { this.pending.delete(token); this.failed.add(token); return null; });
+                this.pending.set(token, p);
+                return p;
+            }
+
+            decode(token) {
+                if (this.buffers.has(token)) return Promise.resolve(this.buffers.get(token));
+                if (!this.ctx) return Promise.resolve(null);
+                return this.fetchRaw(token).then(ab => {
+                    if (!ab) return null;
+                    return new Promise(resolve => {
+                        try {
+                            this.ctx.decodeAudioData(ab.slice(0),
+                                buf => { this.buffers.set(token, buf); resolve(buf); },
+                                () => resolve(null));
+                        } catch (e) { resolve(null); }
+                    });
+                });
+            }
+
+            async decodeRange(start, end) {
+                const list = this.order();
+                for (let i = start; i < Math.min(end, list.length); i++) {
+                    await this.decode(list[i]);
+                    if (i % 6 === 5) await new Promise(r => setTimeout(r, 0));
+                }
+            }
+
+            // 페이지를 열면 파일을 미리 받아 두고, 첫 터치 뒤에 디코딩한다
+            async preloadRaw() {
+                const list = this.order();
+                let i = 0;
+                const worker = async () => {
+                    while (i < list.length) {
+                        const t = list[i++];
+                        await this.fetchRaw(t);
+                    }
+                };
+                const jobs = [];
+                for (let k = 0; k < 6; k++) jobs.push(worker());
+                return Promise.all(jobs);
+            }
+
+            unlock() {
+                const el = this.audioEl;
+                if (!el || this.unlocked) return;
+                try {
+                    el.onended = null;
+                    el.onerror = null;
+                    el.src = 'audio/silent.mp3';
+                    const p = el.play();
+                    if (p && p.then) {
+                        p.then(() => { this.unlocked = true; try { el.pause(); } catch (e) {} })
+                            .catch(() => {});
+                    }
+                } catch (e) {}
+            }
+
+            stopScheduled() {
+                this.sources.forEach(s => { try { s.stop(); } catch (e) {} });
+                this.sources = [];
+                const el = this.audioEl;
+                if (el) {
+                    el.onended = null;
+                    el.onerror = null;
+                    try { el.pause(); } catch (e) {}
+                }
+            }
+
+            play(tokens) {
+                const list = tokens.filter(t => t && VOICE_CLIPS[t]);
+                if (!list.length) return false;
+                this.stopScheduled();
+
+                if (this.ctx && this.ctx.state === 'running' && this.gain) {
+                    const bufs = list.map(t => this.buffers.get(t));
+                    if (bufs.every(b => b)) {
+                        let t = this.ctx.currentTime + 0.05;
+                        const startedAt = t;
+                        bufs.forEach(buf => {
+                            const src = this.ctx.createBufferSource();
+                            src.buffer = buf;
+                            src.connect(this.gain);
+                            src.start(t);
+                            this.sources.push(src);
+                            t += buf.duration + 0.06;
+                        });
+                        this.lastTotal = t - startedAt;
+                        return true;
+                    }
+                    // 아직 디코딩되지 않은 클립이 있으면 파일을 받아 두고 <audio> 로 바로 재생
+                    list.forEach(t => this.decode(t));
+                }
+                this.playHtml(list.map(t => this.url(t)));
+                return true;
+            }
+
+            playHtml(urls) {
+                const el = this.audioEl;
+                if (!el) return false;
+                let i = 0;
+                let total = 0;
+                const next = () => {
+                    if (i >= urls.length) { this.lastTotal = total; return; }
+                    total += 0.75;
+                    el.src = urls[i++];
+                    const p = el.play();
+                    if (p && p.catch) p.catch(() => { this.lastTotal = total; });
+                };
+                el.onended = next;
+                el.onerror = () => { next(); };
+                next();
+                return true;
+            }
+        }
+
+        /**
+         * =====================================================================
+         * 2. Web Audio API 효과음 & 오르골 BGM + 한국어 음성 안내
          * =====================================================================
          */
         class SoundManager {
@@ -497,13 +693,19 @@
                     659.25, 783.99, 880.00, 783.99,
                     659.25, 587.33, 523.25, 0
                 ];
+                this.voice = new VoiceEngine();
+                this.lastSpeech = null;
+                this.utterances = [];
+                this.ttsWarmed = false;
             }
 
             init() {
                 if (!this.ctx) {
                     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                    this.ctx = new AudioCtx();
+                    if (!AudioCtx) return;
+                    try { this.ctx = new AudioCtx(); } catch (e) { return; }
                 }
+                this.voice.attach(this.ctx);
                 if (this.ctx.state === 'suspended') {
                     this.ctx.resume();
                 }
@@ -654,16 +856,99 @@
                 }
             }
 
-            speak(text) {
-                if (!this.soundEnabled || !('speechSynthesis' in window)) return;
+            // 첫 터치(‘놀이 시작하기!’)에서 오디오 장치를 깨우고 음성 클립을 준비한다
+            warmUp() {
+                this.init();
                 try {
-                    window.speechSynthesis.cancel();
+                    if (this.ctx) {
+                        const b = this.ctx.createBuffer(1, 1, 22050);
+                        const s = this.ctx.createBufferSource();
+                        s.buffer = b;
+                        s.connect(this.ctx.destination);
+                        s.start(0);
+                    }
+                } catch (e) {}
+                this.voice.unlock();
+                this.warmTTS();
+                if (!this.voice.raw.size) this.voice.preloadRaw();
+                return this.voice.decodeRange(0, 60).then(() => this.voice.decodeRange(60, 999));
+            }
+
+            speak(input) {
+                if (!this.soundEnabled) return;
+                const tokens = Array.isArray(input)
+                    ? input.filter(Boolean)
+                    : this.tokenize(String(input || ''));
+                if (!tokens.length) return;
+                this.lastSpeech = tokens;
+                if (this.voice.play(tokens)) return;
+                this.speakTTS(tokens.join(' '));
+            }
+
+            // 문장 → 아는 클립 토큰으로 분해 (긴 토큰 우선)
+            tokenize(text) {
+                if (VOICE_CLIPS[text]) return [text];
+                if (!this._keys) this._keys = Object.keys(VOICE_CLIPS).sort((a, b) => b.length - a.length);
+                const out = [];
+                let i = 0;
+                while (i < text.length) {
+                    let hit = null;
+                    for (const k of this._keys) {
+                        if (text.startsWith(k, i)) { hit = k; break; }
+                    }
+                    if (hit) { out.push(hit); i += hit.length; } else { i++; }
+                }
+                return out;
+            }
+
+            stopVoice() {
+                this.voice.stopScheduled();
+                if ('speechSynthesis' in window) {
+                    try { window.speechSynthesis.cancel(); } catch (e) {}
+                }
+            }
+
+            pickKoreanVoice() {
+                if (!('speechSynthesis' in window)) return null;
+                const voices = window.speechSynthesis.getVoices() || [];
+                return voices.find(v => /^ko[-_]?KR/i.test(v.lang))
+                    || voices.find(v => /^ko/i.test(v.lang))
+                    || null;
+            }
+
+            warmTTS() {
+                if (this.ttsWarmed || !('speechSynthesis' in window)) return;
+                this.ttsWarmed = true;
+                try {
+                    const u = new SpeechSynthesisUtterance(' ');
+                    u.volume = 0;
+                    u.lang = 'ko-KR';
+                    const ko = this.pickKoreanVoice();
+                    if (ko) u.voice = ko;
+                    this.utterances.push(u);
+                    window.speechSynthesis.speak(u);
+                } catch (e) {}
+            }
+
+            // 마지막 수단: 브라우저 음성합성
+            speakTTS(text) {
+                if (!('speechSynthesis' in window)) return;
+                try {
+                    const synth = window.speechSynthesis;
+                    synth.cancel();
                     const utter = new SpeechSynthesisUtterance(text);
                     utter.lang = 'ko-KR';
-                    utter.rate = 0.86;
-                    utter.pitch = 1.15;
+                    utter.rate = 0.9;
+                    utter.pitch = 1.1;
                     utter.volume = 1.0;
-                    window.speechSynthesis.speak(utter);
+                    const ko = this.pickKoreanVoice();
+                    if (ko) utter.voice = ko;
+                    this.utterances.push(utter);   // GC 방지용 참조 유지
+                    if (this.utterances.length > 8) this.utterances.shift();
+                    // cancel() 직후 바로 speak() 하면 iOS 등에서 씹히므로 짧게 띄운다
+                    setTimeout(() => {
+                        try { synth.speak(utter); } catch (e) {}
+                    }, 45);
                 } catch (e) {
                     console.warn('TTS error:', e);
                 }
@@ -1261,11 +1546,9 @@
             document.getElementById('merge-result-banner').classList.remove('hidden');
 
             // 한국어 음성 안내
-            let speechText = `${cObj.name}! ${vObj.sound}! 합치면, ${combined}!`;
-            if (wordInfo) {
-                speechText += ` ${wordInfo.word}!`;
-            }
-            sound.speak(speechText);
+            const speechSeq = [cObj.name, vObj.sound, '합치면,', combined];
+            if (wordInfo) speechSeq.push(wordInfo.word);
+            sound.speak(speechSeq);
         }
 
         // [🎵 쭉~ 따라하기] 현재 자음에 대해 ㅏ~ㅣ 자동 순차 합체 재생
@@ -1296,7 +1579,7 @@
                 } else {
                     runAutoPlayStep();
                 }
-            }, 2800);
+            }, Math.max(2800, 700 + (sound.voice.lastTotal || 1.6) * 1000 + 450));
         }
 
         // --- [모드 2] 👀 톡톡 배워요 (기본음 집중 탐색) ---
@@ -1348,9 +1631,9 @@
             const cObj = CONSONANTS[item.cIdx];
             const vObj = VOWELS[item.vIdx];
             const wordInfo = SYLLABLE_WORDS[item.char];
-            let txt = `${cObj.name}과 ${vObj.sound}가 만나서 ${item.char}!`;
-            if (wordInfo) txt += ` ${wordInfo.word}!`;
-            sound.speak(txt);
+            const seq = [cObj.name + '과', vObj.sound + '가', '만나서,', item.char];
+            if (wordInfo) seq.push(wordInfo.word);
+            sound.speak(seq);
         }
 
         // --- [모드 3] 🎈 기본음 퀴즈 (합체 소리 찾기 + 분해 힌트) ---
@@ -1393,7 +1676,7 @@
             document.getElementById('prompt-text').textContent = `"${target.char}" 어디 있을까?`;
 
             if (gameState.started) {
-                sound.speak(`어떤 글자일까요? ${target.char}를 찾아보세요!`);
+                sound.speak(['어떤 글자일까요?', target.char, '찾아보세요!']);
             }
         }
 
@@ -1430,7 +1713,7 @@
             document.getElementById('prompt-text').textContent = `"${target.word}" 찾아볼까요?`;
 
             if (gameState.started) {
-                sound.speak(`${target.word}! ${target.word} 글자는 어디 있을까?`);
+                sound.speak([target.word, '어디 있을까요?']);
             }
         }
 
@@ -1476,7 +1759,9 @@
                 const vObj = VOWELS[gameState.selV];
                 const combined = combineHangul(gameState.selC, gameState.selV);
                 const w = SYLLABLE_WORDS[combined];
-                sound.speak(`${cObj.name}! ${vObj.sound}! ${combined}!${w ? ' ' + w.word + '!' : ''}`);
+                const seq = [cObj.name, vObj.sound, combined];
+                if (w) seq.push(w.word);
+                sound.speak(seq);
                 return;
             }
             if (role === 'explore') {
@@ -1520,10 +1805,10 @@
                 block.userData.shakeTimer = 0.5;
                 if (gameState.mode === 'quiz') {
                     showFeedbackToast(`이건 "${data.char}"예요! 다시 "${gameState.quizTarget.char}"를 찾아볼까요? 😊`);
-                    sound.speak(`이건 ${data.char}예요! 다시 ${gameState.quizTarget.char}를 찾아볼까요?`);
+                    sound.speak([data.char, '앗! 이건 다른 글자예요. 다시 찾아볼까요?']);
                 } else {
                     showFeedbackToast(`이건 "${data.word}"예요! 다시 찾아볼까요? 😊`);
-                    sound.speak(`이건 ${data.word}예요! 다시 찾아볼까요?`);
+                    sound.speak([data.word, '앗! 이건 다른 글자예요. 다시 찾아볼까요?']);
                 }
             }
         }
@@ -1534,7 +1819,7 @@
             if (gameState.stars >= 5) {
                 setTimeout(() => {
                     sound.playFanfare();
-                    sound.speak('우와! 별 스티커 다섯 개를 다 모았어요! 정말 대단해요!');
+                    sound.speak(['우와! 별 스티커 다섯 개를 다 모았어요! 정말 대단해요!']);
                     triggerBearCelebrate(5, true);
                     spawnParticles(new THREE.Vector3(0, 2.5, 0), 60);
                     document.getElementById('party-overlay').style.display = 'flex';
@@ -1763,6 +2048,10 @@
                 sound.init();
                 sound.playCorrect();
                 gameState.started = true;
+                // 첫 터치에서 오디오를 깨우고, 준비되는 대로 인사말을 들려준다
+                sound.warmUp().then(() => {
+                    setTimeout(() => sound.speak(['안녕! 자음과 모음을 합쳐서 글자를 만들어 보아요!']), 420);
+                });
                 const overlay = document.getElementById('start-overlay');
                 overlay.style.opacity = '0';
                 setTimeout(() => {
@@ -1836,9 +2125,9 @@
             document.getElementById('btn-prompt-repeat').addEventListener('click', () => {
                 sound.playPop();
                 if (gameState.mode === 'quiz' && gameState.quizTarget) {
-                    sound.speak(`어떤 글자일까요? ${gameState.quizTarget.char}를 찾아보세요!`);
+                    sound.speak(['어떤 글자일까요?', gameState.quizTarget.char, '찾아보세요!']);
                 } else if (gameState.mode === 'word' && gameState.quizTarget) {
-                    sound.speak(`${gameState.quizTarget.word}! ${gameState.quizTarget.word} 글자는 어디 있을까?`);
+                    sound.speak([gameState.quizTarget.word, '어디 있을까요?']);
                 }
             });
             document.getElementById('btn-quiz-hint').addEventListener('click', () => {
@@ -1847,7 +2136,7 @@
                 const cObj = CONSONANTS[gameState.quizTarget.cIdx];
                 const vObj = VOWELS[gameState.quizTarget.vIdx];
                 showFeedbackToast(`💡 힌트: ${cObj.char} + ${vObj.char} = ?`);
-                sound.speak(`힌트! ${cObj.name}과 ${vObj.sound}가 합쳐진 글자예요!`);
+                sound.speak(['힌트!', cObj.name + '과', vObj.sound + '가', '합쳐진 글자예요!']);
             });
 
             // 사운드 & BGM 토글
@@ -1864,9 +2153,12 @@
                 btn.style.opacity = sound.soundEnabled ? '1' : '0.6';
                 if (!sound.soundEnabled) {
                     sound.stopBgmLoop();
-                    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-                } else if (sound.bgmEnabled) {
-                    sound.startBgmLoop();
+                    sound.stopVoice();
+                } else {
+                    sound.init();
+                    if (sound.bgmEnabled) sound.startBgmLoop();
+                    // 방금 하던 안내를 바로 다시 들려준다
+                    if (sound.lastSpeech) setTimeout(() => sound.speak(sound.lastSpeech), 60);
                 }
             });
 
@@ -1887,6 +2179,21 @@
             populateExploreFilterValues();
             bindUIEvents();
             document.getElementById('btn-bgm').style.opacity = '0.6';
+
+            // 음성 클립 미리 내려받기 (첫 터치 대기 없이 바로 말할 수 있게)
+            if (gameState.started === false) sound.voice.preloadRaw();
+            // 아이폰 음성합성 음성 목록 준비
+            if ('speechSynthesis' in window) {
+                const warmVoices = () => { try { window.speechSynthesis.getVoices(); } catch (e) {} };
+                warmVoices();
+                if (window.speechSynthesis.addEventListener) {
+                    window.speechSynthesis.addEventListener('voiceschanged', warmVoices);
+                }
+            }
+            // 만질 때마다 오디오 잠금이 풀려 있도록 보장 (백그라운드 다녀온 경우 대비)
+            document.addEventListener('pointerdown', () => {
+                if (sound.ctx && sound.ctx.state === 'suspended') sound.ctx.resume();
+            }, { passive: true });
 
             if (document.fonts && document.fonts.ready) {
                 document.fonts.ready.then(() => setupMergeStage(false));
