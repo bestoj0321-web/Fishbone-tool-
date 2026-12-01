@@ -1,0 +1,1900 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>뽀짝 3D 한글 합체 놀이 - 4살 기본음 한글 게임</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts: Jua (귀엽고 둥글둥글한 한글 폰트) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Jua', sans-serif;
+            background: linear-gradient(180deg, #a1e3ff 0%, #e0f7ff 100%);
+            touch-action: none;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI 오버레이 레이어 */
+        #ui-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 8px 10px;
+        }
+
+        .pointer-auto {
+            pointer-events: auto;
+        }
+
+        /* 젤리 느낌의 입체 버튼 */
+        .jelly-btn {
+            position: relative;
+            border: 3px solid rgba(255, 255, 255, 0.92);
+            border-radius: 9999px;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.14), 0 8px 15px rgba(0, 0, 0, 0.12), inset 0 3px 5px rgba(255, 255, 255, 0.65);
+            transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease;
+            cursor: pointer;
+        }
+
+        .jelly-btn:active {
+            transform: translateY(3px) scale(0.95);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.14), 0 3px 6px rgba(0, 0, 0, 0.12), inset 0 2px 4px rgba(255, 255, 255, 0.65);
+        }
+
+        /* 자음/모음 선택용 둥근 타일 버튼 */
+        .tile-btn {
+            border: 2.5px solid rgba(255, 255, 255, 0.95);
+            border-radius: 16px;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.12), inset 0 2px 4px rgba(255, 255, 255, 0.7);
+            transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.15s ease;
+            cursor: pointer;
+        }
+
+        .tile-btn:active {
+            transform: translateY(3px) scale(0.94);
+        }
+
+        .tile-btn-selected {
+            transform: translateY(-2px) scale(1.08);
+            border-color: #fde047 !important;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.16), 0 0 0 3px rgba(253, 224, 71, 0.85);
+            z-index: 2;
+        }
+
+        .jelly-card {
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(8px);
+            border: 3.5px solid #ffffff;
+            border-radius: 28px;
+            box-shadow: 0 8px 22px rgba(71, 134, 173, 0.18), inset 0 4px 8px rgba(255, 255, 255, 0.9);
+        }
+
+        .mode-btn-active {
+            transform: translateY(-2px) scale(1.05);
+            border-color: #fff275 !important;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.16), 0 0 0 4px rgba(255, 242, 117, 0.75), inset 0 3px 5px rgba(255, 255, 255, 0.7);
+        }
+
+        /* 가로 스크롤바 숨김 (모바일 자음/모음 바용) */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        @keyframes bounceSoft {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+        .animate-bounce-soft {
+            animation: bounceSoft 2.1s ease-in-out infinite;
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            70% { transform: scale(1.08); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        .star-earned {
+            filter: drop-shadow(0 0 6px rgba(255, 200, 0, 0.85));
+            transform: scale(1.18);
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        #start-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            background: rgba(161, 227, 255, 0.82);
+            backdrop-filter: blur(8px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            transition: opacity 0.35s ease;
+        }
+
+        #party-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 45;
+            background: rgba(255, 245, 210, 0.78);
+            backdrop-filter: blur(6px);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Three.js 3D 캔버스 컨테이너 -->
+    <div id="canvas-container"></div>
+
+    <!-- 첫 화면: 오디오 및 음성 권한 활성화를 위한 시작 오버레이 -->
+    <div id="start-overlay">
+        <div class="jelly-card p-7 sm:p-10 text-center max-w-md w-full animate-pop">
+            <div class="text-6xl sm:text-7xl mb-3 animate-bounce-soft">🐻🧩🌈</div>
+            <h1 class="text-4xl sm:text-5xl text-pink-500 mb-2 drop-shadow-sm">뽀짝 3D 한글 합체 놀이</h1>
+            <p class="text-xl sm:text-2xl text-sky-700 mb-6">자음과 모음을 합쳐서<br>재미있는 글자를 만들어 보아요!</p>
+            <button id="btn-start-game" class="jelly-btn w-full py-4 sm:py-5 bg-gradient-to-b from-yellow-300 to-amber-400 text-amber-950 text-3xl sm:text-4xl tracking-wide">
+                놀이 시작하기! ▶
+            </button>
+        </div>
+    </div>
+
+    <!-- 별 5개 달성 대왕 축하 파티 오버레이 -->
+    <div id="party-overlay">
+        <div class="jelly-card p-7 sm:p-10 text-center max-w-md w-full animate-pop">
+            <div class="text-6xl sm:text-7xl mb-3 animate-bounce-soft">🎉⭐🐻⭐🎉</div>
+            <h2 class="text-4xl sm:text-5xl text-amber-500 mb-3">우와! 대단해요!</h2>
+            <p class="text-2xl sm:text-3xl text-pink-500 mb-6">별 스티커 5개를 다 모았어요!</p>
+            <button id="btn-party-continue" class="jelly-btn w-full py-4 bg-gradient-to-b from-pink-400 to-rose-500 text-white text-3xl">
+                또 놀아요! 🎈
+            </button>
+        </div>
+    </div>
+
+    <!-- 메인 UI 오버레이 -->
+    <div id="ui-layer">
+        <!-- 상단 영역: 4가지 모드 탭 + 상태/소리 컨트롤 -->
+        <div class="w-full max-w-5xl mx-auto flex flex-col gap-1.5">
+            <!-- 1줄: 모드 전환 탭 4개 -->
+            <div class="flex items-center justify-center gap-1.5 sm:gap-3 flex-wrap pointer-auto">
+                <button id="mode-merge" class="jelly-btn px-3 py-1.5 sm:px-5 sm:py-2.5 bg-gradient-to-b from-amber-400 to-orange-400 text-white text-base sm:text-xl flex items-center gap-1 mode-btn-active">
+                    <span>🧩</span><span>뚝딱 합체</span>
+                </button>
+                <button id="mode-explore" class="jelly-btn px-3 py-1.5 sm:px-5 sm:py-2.5 bg-gradient-to-b from-pink-400 to-pink-500 text-white text-base sm:text-xl flex items-center gap-1">
+                    <span>👀</span><span>톡톡 배워요</span>
+                </button>
+                <button id="mode-quiz" class="jelly-btn px-3 py-1.5 sm:px-5 sm:py-2.5 bg-gradient-to-b from-sky-400 to-sky-500 text-white text-base sm:text-xl flex items-center gap-1">
+                    <span>🎈</span><span>기본음 퀴즈</span>
+                </button>
+                <button id="mode-word" class="jelly-btn px-3 py-1.5 sm:px-5 sm:py-2.5 bg-gradient-to-b from-emerald-400 to-emerald-500 text-white text-base sm:text-xl flex items-center gap-1">
+                    <span>🍎</span><span>글자 짝꿍</span>
+                </button>
+            </div>
+
+            <!-- 2줄: 모드별 보조 컨트롤(필터/별 스티커) + 사운드 버튼 -->
+            <div class="flex items-center justify-between gap-2 px-1 pointer-auto">
+                <!-- 왼쪽 영역: 합체 결과 단어 뱃지 / 탐색 필터 / 퀴즈 별 스티커 -->
+                <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                    <!-- [모드 2] 탐색 필터 -->
+                    <div id="explore-filter-bar" class="hidden items-center gap-1.5 bg-white/85 backdrop-blur px-2.5 py-1 rounded-full border-2 border-white shadow-sm">
+                        <select id="explore-filter-type" class="bg-amber-100 text-amber-900 rounded-full px-2.5 py-0.5 text-sm sm:text-base outline-none cursor-pointer">
+                            <option value="consonant">자음별 (ㄱ줄~ㅎ줄)</option>
+                            <option value="vowel">모음별 (ㅏ줄~ㅣ줄)</option>
+                        </select>
+                        <select id="explore-filter-value" class="bg-pink-100 text-pink-900 rounded-full px-2.5 py-0.5 text-sm sm:text-base outline-none cursor-pointer">
+                        </select>
+                    </div>
+
+                    <!-- [모드 3, 4] 별 스티커 현황 -->
+                    <div id="star-bar" class="hidden items-center gap-1 bg-white/85 backdrop-blur px-3 py-1 rounded-full border-2 border-yellow-200 shadow-sm text-lg sm:text-2xl">
+                        <span class="star-slot opacity-30">⭐</span>
+                        <span class="star-slot opacity-30">⭐</span>
+                        <span class="star-slot opacity-30">⭐</span>
+                        <span class="star-slot opacity-30">⭐</span>
+                        <span class="star-slot opacity-30">⭐</span>
+                    </div>
+                </div>
+
+                <!-- 오른쪽 영역: 오르골 BGM & 소리 ON/OFF -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button id="btn-bgm" class="jelly-btn w-10 h-10 sm:w-11 sm:h-11 bg-gradient-to-b from-purple-300 to-purple-400 text-white text-lg flex items-center justify-center" title="오르골 배경음악">
+                        🔇
+                    </button>
+                    <button id="btn-sound" class="jelly-btn w-10 h-10 sm:w-11 sm:h-11 bg-gradient-to-b from-amber-300 to-amber-400 text-amber-950 text-lg flex items-center justify-center" title="소리 켜기/끄기">
+                        🔊
+                    </button>
+                </div>
+            </div>
+
+            <!-- 중앙 상단 안내 배너 (퀴즈 / 글자 짝꿍 모드용) -->
+            <div id="prompt-banner" class="hidden mx-auto mt-0.5 pointer-auto">
+                <div class="jelly-card px-4 py-2 sm:px-7 sm:py-2.5 flex items-center gap-2.5 sm:gap-4 flex-wrap justify-center">
+                    <span id="prompt-emoji" class="text-4xl sm:text-5xl hidden"></span>
+                    <span id="prompt-text" class="text-2xl sm:text-3xl text-slate-800">어디 있을까?</span>
+                    <button id="btn-prompt-repeat" class="jelly-btn w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-b from-yellow-300 to-amber-400 text-xl sm:text-2xl flex items-center justify-center" title="다시 듣기">
+                        🔊
+                    </button>
+                    <button id="btn-quiz-hint" class="hidden jelly-btn px-3 py-1.5 bg-gradient-to-b from-pink-300 to-pink-400 text-white text-base sm:text-xl flex items-center gap-1">
+                        <span>💡</span><span>힌트</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- [모드 1] 합체 결과 큰 단어 배너 (합체 시 표시) -->
+            <div id="merge-result-banner" class="hidden mx-auto mt-0.5 pointer-auto">
+                <div class="jelly-card px-5 py-1.5 sm:px-7 sm:py-2 flex items-center gap-3 animate-pop">
+                    <span id="merge-formula-text" class="text-xl sm:text-2xl text-sky-600">ㄱ + ㅏ = <strong class="text-amber-600 text-2xl sm:text-3xl">가</strong></span>
+                    <span id="merge-word-badge" class="hidden items-center gap-1.5 bg-amber-100 px-3 py-0.5 rounded-full text-xl sm:text-2xl text-amber-900">
+                        <span id="merge-word-emoji">👜</span>
+                        <span id="merge-word-text">가방</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 하단 영역: 모드별 컨트롤 패널 & 칭찬 토스트 -->
+        <div class="w-full max-w-4xl mx-auto flex flex-col items-center gap-1.5 mb-0.5">
+            <!-- 칭찬 / 안내 토스트 -->
+            <div id="feedback-toast" class="hidden jelly-card px-5 py-1.5 text-xl sm:text-2xl text-pink-600 animate-pop text-center">
+                우와! 잘했어요! 🎉
+            </div>
+
+            <!-- [모드 1] 🧩 뚝딱 합체 하단 패널 -->
+            <div id="merge-controls" class="w-full flex flex-col gap-1.5 pointer-auto">
+                <!-- 액션 버튼 줄: 합체! / 다시 듣기 / 쭉~ 따라하기 / 짝꿍 랜덤 -->
+                <div class="flex items-center justify-center gap-1.5 sm:gap-3 flex-wrap">
+                    <button id="btn-do-merge" class="jelly-btn px-4 py-1.5 sm:px-6 sm:py-2 bg-gradient-to-b from-yellow-300 to-amber-400 text-amber-950 text-lg sm:text-2xl">
+                        ✨ 합체!
+                    </button>
+                    <button id="btn-merge-repeat" class="jelly-btn px-3.5 py-1.5 sm:px-5 sm:py-2 bg-gradient-to-b from-sky-300 to-sky-400 text-white text-base sm:text-xl">
+                        🔁 다시 듣기
+                    </button>
+                    <button id="btn-merge-auto" class="jelly-btn px-3.5 py-1.5 sm:px-5 sm:py-2 bg-gradient-to-b from-emerald-400 to-emerald-500 text-white text-base sm:text-xl">
+                        🎵 쭉~ 따라하기
+                    </button>
+                    <button id="btn-merge-random" class="jelly-btn px-3.5 py-1.5 sm:px-5 sm:py-2 bg-gradient-to-b from-purple-400 to-purple-500 text-white text-base sm:text-xl">
+                        🎲 짝꿍 랜덤
+                    </button>
+                </div>
+
+                <!-- 자음 & 모음 선택 트레이 -->
+                <div class="jelly-card p-2 sm:p-3 flex flex-col gap-1.5">
+                    <!-- 자음 14개 (하늘/민트 계열) -->
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-xs sm:text-base text-sky-700 bg-sky-100 px-2 py-1 rounded-xl shrink-0">자음</span>
+                        <div id="consonant-picker" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 flex-1"></div>
+                    </div>
+                    <!-- 모음 10개 (분홍/살구 계열) -->
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-xs sm:text-base text-pink-700 bg-pink-100 px-2 py-1 rounded-xl shrink-0">모음</span>
+                        <div id="vowel-picker" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 flex-1"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- [모드 2] 👀 톡톡 배워요 하단 패널 -->
+            <div id="explore-controls" class="hidden w-full items-center justify-center gap-3 sm:gap-5 pointer-auto mb-1">
+                <button id="btn-prev" class="jelly-btn w-14 h-14 sm:w-16 sm:h-16 bg-gradient-to-b from-sky-300 to-sky-400 text-white text-3xl flex items-center justify-center shrink-0">
+                    ◀
+                </button>
+
+                <div id="explore-word-card" class="jelly-card flex-1 max-w-md px-5 py-2.5 sm:px-7 sm:py-3.5 flex items-center justify-between gap-3 cursor-pointer">
+                    <div class="flex items-center gap-3 sm:gap-4">
+                        <span id="explore-emoji" class="text-4xl sm:text-5xl">👜</span>
+                        <div class="flex flex-col">
+                            <span id="explore-formula" class="text-lg sm:text-2xl text-sky-600">ㄱ + ㅏ = <strong class="text-amber-600">가</strong></span>
+                            <span id="explore-word" class="text-3xl sm:text-4xl text-slate-800 leading-tight">가방</span>
+                        </div>
+                    </div>
+                    <button id="btn-explore-speak" class="jelly-btn w-13 h-13 sm:w-15 sm:h-15 p-2.5 bg-gradient-to-b from-yellow-300 to-amber-400 text-2xl sm:text-3xl flex items-center justify-center shrink-0">
+                        🔊
+                    </button>
+                </div>
+
+                <button id="btn-next" class="jelly-btn w-14 h-14 sm:w-16 sm:h-16 bg-gradient-to-b from-sky-300 to-sky-400 text-white text-3xl flex items-center justify-center shrink-0">
+                    ▶
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * =====================================================================
+         * 1. 한글 자음/모음 데이터 및 유니코드 조합 공식
+         * =====================================================================
+         */
+        const CONSONANTS = [
+            { char: 'ㄱ', name: '기역', idx: 0 },
+            { char: 'ㄴ', name: '니은', idx: 2 },
+            { char: 'ㄷ', name: '디귿', idx: 3 },
+            { char: 'ㄹ', name: '리을', idx: 5 },
+            { char: 'ㅁ', name: '미음', idx: 6 },
+            { char: 'ㅂ', name: '비읍', idx: 7 },
+            { char: 'ㅅ', name: '시옷', idx: 9 },
+            { char: 'ㅇ', name: '이응', idx: 11 },
+            { char: 'ㅈ', name: '지읒', idx: 12 },
+            { char: 'ㅊ', name: '치읓', idx: 14 },
+            { char: 'ㅋ', name: '키읔', idx: 15 },
+            { char: 'ㅌ', name: '티읕', idx: 16 },
+            { char: 'ㅍ', name: '피읖', idx: 17 },
+            { char: 'ㅎ', name: '히읗', idx: 18 }
+        ];
+
+        const VOWELS = [
+            { char: 'ㅏ', sound: '아', idx: 0 },
+            { char: 'ㅑ', sound: '야', idx: 2 },
+            { char: 'ㅓ', sound: '어', idx: 4 },
+            { char: 'ㅕ', sound: '여', idx: 6 },
+            { char: 'ㅗ', sound: '오', idx: 8 },
+            { char: 'ㅛ', sound: '요', idx: 12 },
+            { char: 'ㅜ', sound: '우', idx: 13 },
+            { char: 'ㅠ', sound: '유', idx: 17 },
+            { char: 'ㅡ', sound: '으', idx: 18 },
+            { char: 'ㅣ', sound: '이', idx: 20 }
+        ];
+
+        // 유니코드 한글 조합 공식: 0xAC00 + (초성인덱스 * 21 + 중성인덱스) * 28
+        function combineHangul(cIndex, vIndex) {
+            const cho = CONSONANTS[cIndex].idx;
+            const jung = VOWELS[vIndex].idx;
+            return String.fromCharCode(0xAC00 + (cho * 21 + jung) * 28);
+        }
+
+        // 기본음별 친숙한 단어 & 이모지 매핑
+        const SYLLABLE_WORDS = {
+            '가': { word: '가방', emoji: '👜' },
+            '거': { word: '거북이', emoji: '🐢' },
+            '고': { word: '고양이', emoji: '🐱' },
+            '구': { word: '구두', emoji: '👞' },
+            '그': { word: '그릇', emoji: '🥣' },
+            '기': { word: '기차', emoji: '🚂' },
+            '나': { word: '나비', emoji: '🦋' },
+            '너': { word: '너구리', emoji: '🦝' },
+            '노': { word: '노래', emoji: '🎵' },
+            '누': { word: '눈사람', emoji: '⛄' },
+            '다': { word: '다람쥐', emoji: '🐿️' },
+            '도': { word: '도넛', emoji: '🍩' },
+            '두': { word: '두부', emoji: '🥣' },
+            '드': { word: '드럼', emoji: '🥁' },
+            '라': { word: '라디오', emoji: '📻' },
+            '로': { word: '로봇', emoji: '🤖' },
+            '리': { word: '리본', emoji: '🎀' },
+            '마': { word: '마스크', emoji: '😷' },
+            '머': { word: '머리', emoji: '💇' },
+            '모': { word: '모자', emoji: '👒' },
+            '무': { word: '무지개', emoji: '🌈' },
+            '미': { word: '미소', emoji: '😊' },
+            '바': { word: '바나나', emoji: '🍌' },
+            '버': { word: '버스', emoji: '🚌' },
+            '보': { word: '보석', emoji: '💎' },
+            '부': { word: '부엉이', emoji: '🦉' },
+            '비': { word: '비행기', emoji: '✈️' },
+            '사': { word: '사자', emoji: '🦁' },
+            '서': { word: '선물', emoji: '🎁' },
+            '소': { word: '소', emoji: '🐄' },
+            '수': { word: '수박', emoji: '🍉' },
+            '스': { word: '스케이트', emoji: '⛸️' },
+            '시': { word: '시계', emoji: '⏰' },
+            '아': { word: '아기', emoji: '👶' },
+            '야': { word: '야구', emoji: '⚾' },
+            '어': { word: '어린이', emoji: '🧒' },
+            '여': { word: '여우', emoji: '🦊' },
+            '오': { word: '오리', emoji: '🦆' },
+            '요': { word: '요리사', emoji: '👨‍🍳' },
+            '우': { word: '우유', emoji: '🥛' },
+            '유': { word: '유모차', emoji: '🛒' },
+            '이': { word: '이불', emoji: '🛏️' },
+            '자': { word: '자동차', emoji: '🚗' },
+            '주': { word: '주스', emoji: '🧃' },
+            '지': { word: '지구', emoji: '🌏' },
+            '차': { word: '차표', emoji: '🎫' },
+            '치': { word: '치즈', emoji: '🧀' },
+            '카': { word: '카메라', emoji: '📷' },
+            '코': { word: '코끼리', emoji: '🐘' },
+            '쿠': { word: '쿠키', emoji: '🍪' },
+            '크': { word: '크레파스', emoji: '🖍️' },
+            '키': { word: '키위', emoji: '🥝' },
+            '타': { word: '타조', emoji: '🐦' },
+            '토': { word: '토끼', emoji: '🐰' },
+            '트': { word: '트럭', emoji: '🚚' },
+            '티': { word: '티셔츠', emoji: '👕' },
+            '파': { word: '파인애플', emoji: '🍍' },
+            '포': { word: '포도', emoji: '🍇' },
+            '푸': { word: '푸딩', emoji: '🍮' },
+            '피': { word: '피자', emoji: '🍕' },
+            '하': { word: '하마', emoji: '🦛' },
+            '호': { word: '호랑이', emoji: '🐯' }
+        };
+
+        // 모드 4: 받침 없는 기본음 2글자 단어 목록
+        const BASIC_WORD_PAIRS = [
+            { word: '나비', emoji: '🦋', color: '#FFD166', firstColor: '#EA580C' },
+            { word: '오리', emoji: '🦆', color: '#A3E4D7', firstColor: '#059669' },
+            { word: '포도', emoji: '🍇', color: '#D8BBFF', firstColor: '#7C3AED' },
+            { word: '모자', emoji: '👒', color: '#CDB4DB', firstColor: '#6D28D9' },
+            { word: '사자', emoji: '🦁', color: '#FF9F89', firstColor: '#DC2626' },
+            { word: '하마', emoji: '🦛', color: '#B9FBC0', firstColor: '#15803D' },
+            { word: '기차', emoji: '🚂', color: '#FF8A9B', firstColor: '#E11D48' },
+            { word: '나무', emoji: '🌳', color: '#B8F2E6', firstColor: '#047857' },
+            { word: '구두', emoji: '👞', color: '#90DBF4', firstColor: '#0284C7' },
+            { word: '우유', emoji: '🥛', color: '#E0F2FE', firstColor: '#0369A1' },
+            { word: '바지', emoji: '👖', color: '#93C5FD', firstColor: '#1D4ED8' },
+            { word: '고구마', emoji: '🍠', color: '#FBCFE8', firstColor: '#BE185D' }
+        ];
+
+        const PRAISE_PHRASES = [
+            '우와! 정말 잘했어요!',
+            '최고예요! 똑똑하네!',
+            '딩동댕! 맞았어요!',
+            '와아! 멋져요!'
+        ];
+
+        /**
+         * =====================================================================
+         * 2. Web Audio API 효과음 & 오르골 BGM + Web Speech API 음성 안내
+         * =====================================================================
+         */
+        class SoundManager {
+            constructor() {
+                this.ctx = null;
+                this.soundEnabled = true;
+                this.bgmEnabled = false;
+                this.bgmTimer = null;
+                this.bgmStep = 0;
+                this.bgmNotes = [
+                    523.25, 659.25, 783.99, 659.25,
+                    587.33, 659.25, 523.25, 0,
+                    659.25, 783.99, 880.00, 783.99,
+                    659.25, 587.33, 523.25, 0
+                ];
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            // 버튼 뽁! 소리
+            playPop() {
+                if (!this.soundEnabled) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            }
+
+            // 합체 마법 띠링~ 차임 소리
+            playMagicMerge() {
+                if (!this.soundEnabled) return;
+                this.init();
+                const notes = [587.33, 783.99, 987.77, 1174.66, 1567.98];
+                notes.forEach((freq, i) => {
+                    const now = this.ctx.currentTime + i * 0.055;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.24, now + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.45);
+                });
+            }
+
+            // 정답 실로폰 상승 멜로디
+            playCorrect() {
+                if (!this.soundEnabled) return;
+                this.init();
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((freq, i) => {
+                    const now = this.ctx.currentTime + i * 0.085;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.3, now + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.38);
+                });
+            }
+
+            // 오답 부드러운 뽀잉~
+            playBoing() {
+                if (!this.soundEnabled) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(310, now);
+                osc.frequency.exponentialRampToValueAtTime(195, now + 0.12);
+                osc.frequency.exponentialRampToValueAtTime(265, now + 0.24);
+                gain.gain.setValueAtTime(0.24, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.32);
+            }
+
+            // 별 5개 대왕 팡파르
+            playFanfare() {
+                if (!this.soundEnabled) return;
+                this.init();
+                const melody = [
+                    { f: 523.25, t: 0.0, d: 0.15 },
+                    { f: 659.25, t: 0.12, d: 0.15 },
+                    { f: 783.99, t: 0.24, d: 0.15 },
+                    { f: 1046.50, t: 0.38, d: 0.45 },
+                    { f: 880.00, t: 0.55, d: 0.15 },
+                    { f: 1046.50, t: 0.70, d: 0.65 }
+                ];
+                melody.forEach(n => {
+                    const now = this.ctx.currentTime + n.t;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(n.f, now);
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.3, now + 0.03);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + n.d);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + n.d + 0.05);
+                });
+            }
+
+            toggleBgm() {
+                this.init();
+                this.bgmEnabled = !this.bgmEnabled;
+                if (this.bgmEnabled && this.soundEnabled) this.startBgmLoop();
+                else this.stopBgmLoop();
+                return this.bgmEnabled;
+            }
+
+            startBgmLoop() {
+                this.stopBgmLoop();
+                this.bgmTimer = setInterval(() => {
+                    if (!this.soundEnabled || !this.bgmEnabled || !this.ctx) return;
+                    const freq = this.bgmNotes[this.bgmStep % this.bgmNotes.length];
+                    this.bgmStep++;
+                    if (freq > 0) {
+                        const now = this.ctx.currentTime;
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now);
+                        gain.gain.setValueAtTime(0.001, now);
+                        gain.gain.linearRampToValueAtTime(0.055, now + 0.02);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.5);
+                    }
+                }, 480);
+            }
+
+            stopBgmLoop() {
+                if (this.bgmTimer) {
+                    clearInterval(this.bgmTimer);
+                    this.bgmTimer = null;
+                }
+            }
+
+            speak(text) {
+                if (!this.soundEnabled || !('speechSynthesis' in window)) return;
+                try {
+                    window.speechSynthesis.cancel();
+                    const utter = new SpeechSynthesisUtterance(text);
+                    utter.lang = 'ko-KR';
+                    utter.rate = 0.86;
+                    utter.pitch = 1.15;
+                    utter.volume = 1.0;
+                    window.speechSynthesis.speak(utter);
+                } catch (e) {
+                    console.warn('TTS error:', e);
+                }
+            }
+        }
+
+        const sound = new SoundManager();
+
+        /**
+         * =====================================================================
+         * 3. 게임 상태 관리
+         * =====================================================================
+         */
+        const gameState = {
+            mode: 'merge', // 'merge' | 'explore' | 'quiz' | 'word'
+            started: false,
+            // 모드 1 (합체)
+            selC: 0, // 선택된 자음 인덱스 (0~13)
+            selV: 0, // 선택된 모음 인덱스 (0~9)
+            mergePhase: 'idle', // 'idle' | 'flying' | 'merged'
+            mergeTimer: 0,
+            autoPlayActive: false,
+            autoPlayTimer: null,
+            // 모드 2 (탐색)
+            exploreFilterType: 'consonant', // 'consonant' | 'vowel'
+            exploreFilterVal: 0,
+            exploreIndex: 0,
+            // 모드 3, 4 (퀴즈 / 단어 짝꿍)
+            stars: 0,
+            quizTarget: null,
+            quizLocked: false
+        };
+
+        /**
+         * =====================================================================
+         * 4. Three.js 3D 동화 세상 구축
+         * =====================================================================
+         */
+        let scene, camera, renderer, raycaster, pointer;
+        let clouds = [];
+        let sunGroup = null;
+        let bearGroup = null;
+        let bearAnim = { jumping: false, timer: 0, happyLoop: 0, spin: false };
+
+        let activeBlocks = [];     // 클릭 가능한 3D 블록들
+        let mergeExtras = [];      // '+' 기호 등 합체 모드 보조 3D 오브젝트
+        let mergeLeftBlock = null;
+        let mergeRightBlock = null;
+        let mergeResultBlock = null;
+
+        let particles = [];
+        let clock = new THREE.Clock();
+        let targetCamX = 0;
+        let targetCamY = 2.1;
+
+        function initThree() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xaee6ff);
+            scene.fog = new THREE.Fog(0xd8f3ff, 18, 42);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 2.1, 9.4);
+            camera.lookAt(0, 1.35, 0);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            raycaster = new THREE.Raycaster();
+            pointer = new THREE.Vector2();
+
+            const hemiLight = new THREE.HemisphereLight(0xffffff, 0x9be5aa, 0.95);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xfff9e6, 0.85);
+            dirLight.position.set(6, 12, 8);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            scene.add(dirLight);
+
+            createIsland();
+            createSun();
+            createClouds();
+            createTreesAndFlowers();
+            createBearCharacter();
+
+            window.addEventListener('resize', onWindowResize);
+            renderer.domElement.addEventListener('pointerdown', onPointerDown);
+            window.addEventListener('pointermove', onPointerMove);
+        }
+
+        function createIsland() {
+            const hill = new THREE.Mesh(
+                new THREE.SphereGeometry(14, 36, 24),
+                new THREE.MeshLambertMaterial({ color: 0x8ce99a })
+            );
+            hill.position.set(0, -13.2, -1.5);
+            hill.receiveShadow = true;
+            scene.add(hill);
+
+            const backHill1 = new THREE.Mesh(
+                new THREE.SphereGeometry(8, 24, 18),
+                new THREE.MeshLambertMaterial({ color: 0x69db7c })
+            );
+            backHill1.position.set(-8, -7.2, -9);
+            scene.add(backHill1);
+
+            const backHill2 = new THREE.Mesh(
+                new THREE.SphereGeometry(9, 24, 18),
+                new THREE.MeshLambertMaterial({ color: 0x74c0fc })
+            );
+            backHill2.position.set(9, -8.5, -12);
+            scene.add(backHill2);
+        }
+
+        function createSun() {
+            sunGroup = new THREE.Group();
+            const sunCore = new THREE.Mesh(
+                new THREE.SphereGeometry(1.1, 24, 24),
+                new THREE.MeshBasicMaterial({ color: 0xffd43b })
+            );
+            sunGroup.add(sunCore);
+
+            const rayGeo = new THREE.ConeGeometry(0.2, 0.6, 12);
+            const rayMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
+            for (let i = 0; i < 8; i++) {
+                const angle = (i / 8) * Math.PI * 2;
+                const ray = new THREE.Mesh(rayGeo, rayMat);
+                ray.position.set(Math.cos(angle) * 1.42, Math.sin(angle) * 1.42, 0);
+                ray.rotation.z = angle - Math.PI / 2;
+                sunGroup.add(ray);
+            }
+            sunGroup.position.set(5.5, 5.2, -9);
+            scene.add(sunGroup);
+        }
+
+        function createClouds() {
+            const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+            const positions = [
+                { x: -6.5, y: 4.8, z: -8, s: 1.0, speed: 0.16 },
+                { x: 1.5, y: 5.6, z: -10, s: 1.2, speed: 0.12 },
+                { x: 7.5, y: 4.3, z: -11, s: 0.9, speed: 0.15 }
+            ];
+            positions.forEach(p => {
+                const group = new THREE.Group();
+                [[0,0,0,0.85], [-0.75,-0.1,0,0.65], [0.75,-0.1,0,0.65], [0.25,0.35,0,0.6]].forEach(([x,y,z,r]) => {
+                    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 16), cloudMat);
+                    m.position.set(x, y, z);
+                    group.add(m);
+                });
+                group.position.set(p.x, p.y, p.z);
+                group.scale.setScalar(p.s);
+                group.userData = { speed: p.speed, baseY: p.y };
+                scene.add(group);
+                clouds.push(group);
+            });
+        }
+
+        function createTreesAndFlowers() {
+            const treePositions = [
+                { x: -5.3, y: 0.2, z: -4.2, s: 1.0 },
+                { x: 5.5, y: 0.1, z: -4.8, s: 1.15 },
+                { x: -3.5, y: 0.4, z: -6.5, s: 0.85 }
+            ];
+            treePositions.forEach(p => {
+                const tree = new THREE.Group();
+                const trunk = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.18, 0.28, 1.3, 12),
+                    new THREE.MeshLambertMaterial({ color: 0xb07d62 })
+                );
+                trunk.position.y = 0.65;
+                tree.add(trunk);
+
+                const leaves1 = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.85, 16, 16),
+                    new THREE.MeshLambertMaterial({ color: 0x51cf66 })
+                );
+                leaves1.position.set(0, 1.55, 0);
+                tree.add(leaves1);
+
+                const leaves2 = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.6, 16, 16),
+                    new THREE.MeshLambertMaterial({ color: 0x69db7c })
+                );
+                leaves2.position.set(0.45, 1.25, 0.2);
+                tree.add(leaves2);
+
+                tree.position.set(p.x, p.y, p.z);
+                tree.scale.setScalar(p.s);
+                scene.add(tree);
+            });
+
+            const flowerColors = [0xff8787, 0xffd43b, 0xda77f2, 0x74c0fc, 0xffa8a8];
+            const flowerCoords = [
+                [-3.2, 0.5, -2.5], [-1.8, 0.65, -3.5], [2.4, 0.6, -3.2],
+                [3.9, 0.4, -2.2], [-4.3, 0.35, -1.5], [4.5, 0.3, -3.5]
+            ];
+            flowerCoords.forEach(([x, y, z], idx) => {
+                const flower = new THREE.Group();
+                flower.add(new THREE.Mesh(
+                    new THREE.SphereGeometry(0.12, 10, 10),
+                    new THREE.MeshLambertMaterial({ color: 0xffe066 })
+                ));
+                const petalMat = new THREE.MeshLambertMaterial({ color: flowerColors[idx % flowerColors.length] });
+                for (let i = 0; i < 5; i++) {
+                    const a = (i / 5) * Math.PI * 2;
+                    const petal = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), petalMat);
+                    petal.position.set(Math.cos(a) * 0.16, 0, Math.sin(a) * 0.16);
+                    flower.add(petal);
+                }
+                flower.position.set(x, y, z);
+                scene.add(flower);
+            });
+        }
+
+        function createBearCharacter() {
+            bearGroup = new THREE.Group();
+            const furMat = new THREE.MeshLambertMaterial({ color: 0xd4a373 });
+            const bellyMat = new THREE.MeshLambertMaterial({ color: 0xfaedcd });
+            const darkMat = new THREE.MeshLambertMaterial({ color: 0x3d2c2e });
+            const blushMat = new THREE.MeshLambertMaterial({ color: 0xffa8a8 });
+
+            const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 20, 20), furMat);
+            body.scale.set(1, 1.08, 0.9);
+            body.position.y = 0.65;
+            bearGroup.add(body);
+
+            const belly = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 16), bellyMat);
+            belly.position.set(0, 0.62, 0.32);
+            bearGroup.add(belly);
+
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 20), furMat);
+            head.position.set(0, 1.5, 0);
+            bearGroup.add(head);
+
+            [-0.42, 0.42].forEach(x => {
+                const ear = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 14), furMat);
+                ear.position.set(x, 1.95, 0);
+                bearGroup.add(ear);
+            });
+
+            const snout = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 14), bellyMat);
+            snout.position.set(0, 1.38, 0.45);
+            bearGroup.add(snout);
+
+            const nose = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 10), darkMat);
+            nose.position.set(0, 1.44, 0.62);
+            bearGroup.add(nose);
+
+            [-0.18, 0.18].forEach(x => {
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 10), darkMat);
+                eye.position.set(x, 1.56, 0.48);
+                bearGroup.add(eye);
+            });
+
+            [-0.3, 0.3].forEach(x => {
+                const blush = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), blushMat);
+                blush.position.set(x, 1.42, 0.44);
+                bearGroup.add(blush);
+            });
+
+            const leftArm = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), furMat);
+            leftArm.scale.set(0.8, 1.4, 0.8);
+            leftArm.position.set(-0.65, 0.85, 0.1);
+            leftArm.rotation.z = 0.5;
+            bearGroup.add(leftArm);
+
+            const rightArm = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), furMat);
+            rightArm.scale.set(0.8, 1.4, 0.8);
+            rightArm.position.set(0.65, 0.85, 0.1);
+            rightArm.rotation.z = -0.5;
+            bearGroup.add(rightArm);
+
+            bearGroup.userData = { leftArm, rightArm, baseY: 0.45, baseRotY: 0.45 };
+            bearGroup.position.set(-3.2, 0.45, -2.5);
+            bearGroup.rotation.y = 0.45;
+            scene.add(bearGroup);
+        }
+
+        function triggerBearCelebrate(times = 1, spin = false) {
+            bearAnim.jumping = true;
+            bearAnim.timer = 0;
+            bearAnim.happyLoop = times;
+            bearAnim.spin = spin;
+        }
+
+        /**
+         * =====================================================================
+         * 5. 고해상도 3D 한글 블록 생성 (자음=하늘, 모음=분홍, 합체=노랑/황금)
+         * =====================================================================
+         */
+        function roundRect(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.arcTo(x + w, y, x + w, y + h, r);
+            ctx.arcTo(x + w, y + h, x, y + h, r);
+            ctx.arcTo(x, y + h, x, y, r);
+            ctx.arcTo(x, y, x + w, y, r);
+            ctx.closePath();
+        }
+
+        function createBlockTexture(options) {
+            const { text, emoji, bgColor, textColor, highlightFirst, firstColor, isWordMode } = options;
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = bgColor || '#FFE066';
+            ctx.fillRect(0, 0, 512, 512);
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+            ctx.lineWidth = 28;
+            roundRect(ctx, 22, 22, 468, 468, 72);
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            roundRect(ctx, 46, 46, 420, 420, 54);
+            ctx.fill();
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            if (isWordMode) {
+                const fontSize = text.length === 1 ? 240 : (text.length === 2 ? 190 : 140);
+                ctx.font = `bold ${fontSize}px "Jua", sans-serif`;
+                if (highlightFirst && text.length >= 1) {
+                    const firstChar = text[0];
+                    const restChars = text.slice(1);
+                    const fullWidth = ctx.measureText(text).width;
+                    const firstWidth = ctx.measureText(firstChar).width;
+                    const startX = 256 - fullWidth / 2;
+
+                    ctx.shadowColor = 'rgba(255,255,255,0.85)';
+                    ctx.shadowOffsetY = 6;
+                    ctx.textAlign = 'left';
+                    ctx.fillStyle = firstColor || '#E11D48';
+                    ctx.fillText(firstChar, startX, 265);
+                    if (restChars) {
+                        ctx.fillStyle = '#334155';
+                        ctx.fillText(restChars, startX + firstWidth, 265);
+                    }
+                } else {
+                    ctx.fillStyle = textColor || '#334155';
+                    ctx.fillText(text, 256, 265);
+                }
+            } else {
+                if (emoji) {
+                    ctx.font = '94px sans-serif';
+                    ctx.fillText(emoji, 256, 112);
+                }
+                ctx.font = 'bold 275px "Jua", sans-serif';
+                ctx.fillStyle = textColor || '#5C3A00';
+                ctx.shadowColor = 'rgba(255,255,255,0.9)';
+                ctx.shadowOffsetY = 8;
+                ctx.fillText(text, 256, emoji ? 318 : 268);
+            }
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.anisotropy = 4;
+            texture.needsUpdate = true;
+            return texture;
+        }
+
+        function clearStageObjects() {
+            activeBlocks.forEach(b => {
+                scene.remove(b);
+                if (b.geometry) b.geometry.dispose();
+                if (b.material) b.material.dispose();
+            });
+            activeBlocks = [];
+
+            mergeExtras.forEach(o => {
+                scene.remove(o);
+            });
+            mergeExtras = [];
+            mergeLeftBlock = null;
+            mergeRightBlock = null;
+            mergeResultBlock = null;
+        }
+
+        function createHangulBlock(options, position, size = 2.1) {
+            const texture = createBlockTexture(options);
+            const mat = new THREE.MeshLambertMaterial({ map: texture });
+            const geo = new THREE.BoxGeometry(size, size, size);
+            const mesh = new THREE.Mesh(geo, mat);
+
+            mesh.position.copy(position);
+            mesh.castShadow = true;
+            mesh.userData = {
+                ...options,
+                baseY: position.y,
+                baseX: position.x,
+                floatPhase: Math.random() * Math.PI * 2,
+                bounceVel: 0,
+                bounceOffset: 0,
+                spinVel: 0,
+                shakeTimer: 0,
+                targetScale: 1
+            };
+
+            scene.add(mesh);
+            activeBlocks.push(mesh);
+            return mesh;
+        }
+
+        // 3D '+' 기호 생성
+        function createPlusSign(position) {
+            const group = new THREE.Group();
+            const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+            const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.2, 0.2), mat);
+            const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.68, 0.2), mat);
+            group.add(hBar, vBar);
+            group.position.copy(position);
+            scene.add(group);
+            mergeExtras.push(group);
+            return group;
+        }
+
+        function spawnParticles(origin, count = 26) {
+            const colors = [0xff6b6b, 0xffd93d, 0x6bcb77, 0x4d96ff, 0xf78fb3, 0xc77dff];
+            const geo = new THREE.OctahedronGeometry(0.14, 0);
+            for (let i = 0; i < count; i++) {
+                const mat = new THREE.MeshBasicMaterial({
+                    color: colors[Math.floor(Math.random() * colors.length)]
+                });
+                const p = new THREE.Mesh(geo, mat);
+                p.position.copy(origin);
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 2.2 + Math.random() * 4.0;
+                p.userData = {
+                    vx: Math.cos(angle) * speed,
+                    vy: 2.5 + Math.random() * 4.6,
+                    vz: (Math.random() - 0.5) * 3.5,
+                    rotSpeed: (Math.random() - 0.5) * 10,
+                    life: 1.0
+                };
+                scene.add(p);
+                particles.push(p);
+            }
+        }
+
+        /**
+         * =====================================================================
+         * 6. 4가지 모드 로직
+         * =====================================================================
+         */
+        function stopAutoPlay() {
+            gameState.autoPlayActive = false;
+            if (gameState.autoPlayTimer) {
+                clearTimeout(gameState.autoPlayTimer);
+                gameState.autoPlayTimer = null;
+            }
+            const btn = document.getElementById('btn-merge-auto');
+            if (btn) {
+                btn.textContent = '🎵 쭉~ 따라하기';
+                btn.classList.remove('from-rose-400', 'to-rose-500');
+                btn.classList.add('from-emerald-400', 'to-emerald-500');
+            }
+        }
+
+        function setMode(mode) {
+            stopAutoPlay();
+            gameState.mode = mode;
+            gameState.quizLocked = false;
+            hideFeedbackToast();
+
+            ['merge', 'explore', 'quiz', 'word'].forEach(m => {
+                document.getElementById(`mode-${m}`).classList.toggle('mode-btn-active', m === mode);
+            });
+
+            document.getElementById('merge-controls').classList.toggle('hidden', mode !== 'merge');
+            document.getElementById('merge-result-banner').classList.add('hidden');
+
+            document.getElementById('explore-controls').classList.toggle('hidden', mode !== 'explore');
+            document.getElementById('explore-controls').classList.toggle('flex', mode === 'explore');
+            document.getElementById('explore-filter-bar').classList.toggle('hidden', mode !== 'explore');
+            document.getElementById('explore-filter-bar').classList.toggle('flex', mode === 'explore');
+
+            const isQuizOrWord = (mode === 'quiz' || mode === 'word');
+            document.getElementById('prompt-banner').classList.toggle('hidden', !isQuizOrWord);
+            document.getElementById('star-bar').classList.toggle('hidden', !isQuizOrWord);
+            document.getElementById('star-bar').classList.toggle('flex', isQuizOrWord);
+            document.getElementById('btn-quiz-hint').classList.toggle('hidden', mode !== 'quiz');
+
+            if (mode === 'merge') setupMergeStage(false);
+            else if (mode === 'explore') setupExploreMode(true);
+            else if (mode === 'quiz') setupQuizMode();
+            else if (mode === 'word') setupWordPairMode();
+        }
+
+        // --- [모드 1] 🧩 뚝딱 합체 ---
+        function setupMergeStage(autoMergeNow = true) {
+            clearStageObjects();
+            gameState.mergePhase = 'idle';
+            gameState.mergeTimer = 0;
+
+            const cObj = CONSONANTS[gameState.selC];
+            const vObj = VOWELS[gameState.selV];
+            const isMobile = window.innerWidth < 640;
+            const blockSize = isMobile ? 1.65 : 1.95;
+            const offsetX = isMobile ? 1.55 : 2.15;
+            const baseY = isMobile ? 2.15 : 2.25;
+
+            // 왼쪽 자음 블록 (하늘/민트 계열)
+            mergeLeftBlock = createHangulBlock({
+                text: cObj.char,
+                bgColor: '#7BDFF2',
+                textColor: '#0B4F6C',
+                role: 'merge-part'
+            }, new THREE.Vector3(-offsetX, baseY, 0), blockSize);
+
+            // 가운데 '+' 기호
+            createPlusSign(new THREE.Vector3(0, baseY, 0));
+
+            // 오른쪽 모음 블록 (분홍/살구 계열)
+            mergeRightBlock = createHangulBlock({
+                text: vObj.char,
+                bgColor: '#FFAFCC',
+                textColor: '#7A1C3A',
+                role: 'merge-part'
+            }, new THREE.Vector3(offsetX, baseY, 0), blockSize);
+
+            updateMergePickerHighlight();
+            document.getElementById('merge-result-banner').classList.add('hidden');
+
+            if (autoMergeNow && gameState.started) {
+                triggerMergeAnimation();
+            }
+        }
+
+        function triggerMergeAnimation() {
+            if (gameState.mergePhase === 'flying') return;
+
+            // 이미 합체된 상태라면 다시 분리했다가 합체 연출
+            if (gameState.mergePhase === 'merged') {
+                setupMergeStage(false);
+            }
+
+            gameState.mergePhase = 'flying';
+            gameState.mergeTimer = 0;
+            sound.playPop();
+
+            // '+' 기호 숨기기
+            mergeExtras.forEach(o => o.visible = false);
+        }
+
+        function completeMerge() {
+            gameState.mergePhase = 'merged';
+            const cObj = CONSONANTS[gameState.selC];
+            const vObj = VOWELS[gameState.selV];
+            const combined = combineHangul(gameState.selC, gameState.selV);
+            const wordInfo = SYLLABLE_WORDS[combined];
+
+            const centerPos = new THREE.Vector3(0, window.innerWidth < 640 ? 2.15 : 2.25, 0);
+
+            // 기존 자음/모음 블록 제거 후 거대한 황금 완성 블록 등장!
+            clearStageObjects();
+            const resultSize = window.innerWidth < 640 ? 2.15 : 2.55;
+            mergeResultBlock = createHangulBlock({
+                text: combined,
+                emoji: wordInfo ? wordInfo.emoji : '',
+                bgColor: '#FFE066',
+                textColor: '#663C00',
+                role: 'merge-result'
+            }, centerPos, resultSize);
+
+            mergeResultBlock.scale.setScalar(0.2);
+            mergeResultBlock.userData.targetScale = 1.0;
+            mergeResultBlock.userData.spinVel = 8.5;
+            mergeResultBlock.userData.bounceVel = 4.2;
+
+            sound.playMagicMerge();
+            spawnParticles(centerPos, 34);
+            triggerBearCelebrate(2, true);
+
+            // 상단 합체 공식 & 단어 뱃지 표시
+            document.getElementById('merge-formula-text').innerHTML =
+                `<span class="text-sky-600">${cObj.char}</span> + <span class="text-pink-500">${vObj.char}</span> = <strong class="text-amber-600 text-2xl sm:text-3xl">${combined}</strong>`;
+            const badge = document.getElementById('merge-word-badge');
+            if (wordInfo) {
+                document.getElementById('merge-word-emoji').textContent = wordInfo.emoji;
+                document.getElementById('merge-word-text').textContent = wordInfo.word;
+                badge.classList.remove('hidden');
+                badge.classList.add('flex');
+            } else {
+                badge.classList.add('hidden');
+                badge.classList.remove('flex');
+            }
+            document.getElementById('merge-result-banner').classList.remove('hidden');
+
+            // 한국어 음성 안내
+            let speechText = `${cObj.name}! ${vObj.sound}! 합치면, ${combined}!`;
+            if (wordInfo) {
+                speechText += ` ${wordInfo.word}!`;
+            }
+            sound.speak(speechText);
+        }
+
+        // [🎵 쭉~ 따라하기] 현재 자음에 대해 ㅏ~ㅣ 자동 순차 합체 재생
+        function toggleAutoPlay() {
+            if (gameState.autoPlayActive) {
+                stopAutoPlay();
+                sound.playPop();
+                return;
+            }
+            gameState.autoPlayActive = true;
+            const btn = document.getElementById('btn-merge-auto');
+            btn.textContent = '⏹ 멈추기';
+            btn.classList.remove('from-emerald-400', 'to-emerald-500');
+            btn.classList.add('from-rose-400', 'to-rose-500');
+
+            gameState.selV = 0;
+            runAutoPlayStep();
+        }
+
+        function runAutoPlayStep() {
+            if (!gameState.autoPlayActive || gameState.mode !== 'merge') return;
+            setupMergeStage(true);
+            gameState.autoPlayTimer = setTimeout(() => {
+                if (!gameState.autoPlayActive) return;
+                gameState.selV = (gameState.selV + 1) % VOWELS.length;
+                if (gameState.selV === 0) {
+                    stopAutoPlay();
+                } else {
+                    runAutoPlayStep();
+                }
+            }, 2800);
+        }
+
+        // --- [모드 2] 👀 톡톡 배워요 (기본음 집중 탐색) ---
+        function getExploreList() {
+            const list = [];
+            if (gameState.exploreFilterType === 'consonant') {
+                const cIdx = gameState.exploreFilterVal;
+                VOWELS.forEach((v, vIdx) => {
+                    list.push({ cIdx, vIdx, char: combineHangul(cIdx, vIdx) });
+                });
+            } else {
+                const vIdx = gameState.exploreFilterVal;
+                CONSONANTS.forEach((c, cIdx) => {
+                    list.push({ cIdx, vIdx, char: combineHangul(cIdx, vIdx) });
+                });
+            }
+            return list;
+        }
+
+        function setupExploreMode(speakNow = true) {
+            clearStageObjects();
+            const list = getExploreList();
+            const item = list[gameState.exploreIndex % list.length];
+            const cObj = CONSONANTS[item.cIdx];
+            const vObj = VOWELS[item.vIdx];
+            const wordInfo = SYLLABLE_WORDS[item.char];
+
+            const isMobile = window.innerWidth < 640;
+            createHangulBlock({
+                text: item.char,
+                emoji: wordInfo ? wordInfo.emoji : '',
+                bgColor: '#FFE066',
+                textColor: '#663C00',
+                itemData: item,
+                role: 'explore'
+            }, new THREE.Vector3(0, 1.95, 0), isMobile ? 2.2 : 2.6);
+
+            document.getElementById('explore-emoji').textContent = wordInfo ? wordInfo.emoji : '✨';
+            document.getElementById('explore-formula').innerHTML =
+                `<span class="text-sky-600">${cObj.char}</span> + <span class="text-pink-500">${vObj.char}</span> = <strong class="text-amber-600">${item.char}</strong>`;
+            document.getElementById('explore-word').textContent = wordInfo ? wordInfo.word : item.char;
+
+            if (speakNow && gameState.started) {
+                speakExploreSyllable(item);
+            }
+        }
+
+        function speakExploreSyllable(item) {
+            const cObj = CONSONANTS[item.cIdx];
+            const vObj = VOWELS[item.vIdx];
+            const wordInfo = SYLLABLE_WORDS[item.char];
+            let txt = `${cObj.name}과 ${vObj.sound}가 만나서 ${item.char}!`;
+            if (wordInfo) txt += ` ${wordInfo.word}!`;
+            sound.speak(txt);
+        }
+
+        // --- [모드 3] 🎈 기본음 퀴즈 (합체 소리 찾기 + 분해 힌트) ---
+        function setupQuizMode() {
+            clearStageObjects();
+            gameState.quizLocked = false;
+
+            // 아이가 익히기 쉬운 주요 모음 위주(ㅏ, ㅓ, ㅗ, ㅜ, ㅡ, ㅣ) + 전체 자음 조합
+            const easyVowels = [0, 2, 4, 6, 8, 9];
+            const pool = [];
+            while (pool.length < 3) {
+                const cIdx = Math.floor(Math.random() * CONSONANTS.length);
+                const vIdx = easyVowels[Math.floor(Math.random() * easyVowels.length)];
+                const ch = combineHangul(cIdx, vIdx);
+                if (!pool.some(p => p.char === ch)) {
+                    pool.push({ cIdx, vIdx, char: ch });
+                }
+            }
+
+            const target = pool[Math.floor(Math.random() * pool.length)];
+            gameState.quizTarget = target;
+
+            const isMobile = window.innerWidth < 520;
+            const spacing = isMobile ? 2.05 : 2.6;
+            const startX = -spacing;
+            const blockSize = isMobile ? 1.65 : 1.95;
+            const colors = ['#FFE066', '#B8F2E6', '#FFCFD2'];
+
+            pool.forEach((item, idx) => {
+                createHangulBlock({
+                    text: item.char,
+                    bgColor: colors[idx % colors.length],
+                    textColor: '#334155',
+                    itemData: item,
+                    role: 'quiz'
+                }, new THREE.Vector3(startX + idx * spacing, 1.85, 0), blockSize);
+            });
+
+            document.getElementById('prompt-emoji').classList.add('hidden');
+            document.getElementById('prompt-text').textContent = `"${target.char}" 어디 있을까?`;
+
+            if (gameState.started) {
+                sound.speak(`어떤 글자일까요? ${target.char}를 찾아보세요!`);
+            }
+        }
+
+        // --- [모드 4] 🍎 글자 짝꿍 (기본음 2글자 그림 단어) ---
+        function setupWordPairMode() {
+            clearStageObjects();
+            gameState.quizLocked = false;
+
+            const shuffled = [...BASIC_WORD_PAIRS].sort(() => Math.random() - 0.5);
+            const choices = shuffled.slice(0, 2);
+            const target = choices[Math.floor(Math.random() * choices.length)];
+            gameState.quizTarget = target;
+
+            const isMobile = window.innerWidth < 520;
+            const spacing = isMobile ? 2.5 : 3.0;
+            const startX = -spacing / 2;
+            const blockSize = isMobile ? 1.95 : 2.2;
+
+            choices.forEach((item, idx) => {
+                createHangulBlock({
+                    text: item.word,
+                    bgColor: item.color,
+                    isWordMode: true,
+                    highlightFirst: true,
+                    firstColor: item.firstColor,
+                    itemData: item,
+                    role: 'word'
+                }, new THREE.Vector3(startX + idx * spacing, 1.8, 0), blockSize);
+            });
+
+            const emojiEl = document.getElementById('prompt-emoji');
+            emojiEl.textContent = target.emoji;
+            emojiEl.classList.remove('hidden');
+            document.getElementById('prompt-text').textContent = `"${target.word}" 찾아볼까요?`;
+
+            if (gameState.started) {
+                sound.speak(`${target.word}! ${target.word} 글자는 어디 있을까?`);
+            }
+        }
+
+        /**
+         * =====================================================================
+         * 7. 3D 블록 터치 인터랙션
+         * =====================================================================
+         */
+        function onPointerMove(e) {
+            const nx = (e.clientX / window.innerWidth) * 2 - 1;
+            const ny = (e.clientY / window.innerHeight) * 2 - 1;
+            targetCamX = nx * 0.4;
+            targetCamY = 2.1 - ny * 0.22;
+        }
+
+        function onPointerDown(e) {
+            if (!gameState.started) return;
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+            raycaster.setFromCamera(pointer, camera);
+            const hits = raycaster.intersectObjects(activeBlocks);
+            if (hits.length > 0) {
+                handleBlockTap(hits[0].object);
+            }
+        }
+
+        function handleBlockTap(block) {
+            const role = block.userData.role;
+
+            if (role === 'merge-part') {
+                triggerMergeAnimation();
+                return;
+            }
+            if (role === 'merge-result') {
+                sound.playPop();
+                block.userData.bounceVel = 6.0;
+                block.userData.spinVel = 7.0;
+                spawnParticles(block.position, 22);
+                triggerBearCelebrate(1, false);
+                const cObj = CONSONANTS[gameState.selC];
+                const vObj = VOWELS[gameState.selV];
+                const combined = combineHangul(gameState.selC, gameState.selV);
+                const w = SYLLABLE_WORDS[combined];
+                sound.speak(`${cObj.name}! ${vObj.sound}! ${combined}!${w ? ' ' + w.word + '!' : ''}`);
+                return;
+            }
+            if (role === 'explore') {
+                sound.playPop();
+                block.userData.bounceVel = 6.2;
+                block.userData.spinVel = 7.2;
+                spawnParticles(block.position, 20);
+                triggerBearCelebrate(1, false);
+                speakExploreSyllable(block.userData.itemData);
+                return;
+            }
+
+            if (gameState.quizLocked) return;
+            const data = block.userData.itemData;
+            const isCorrect = (gameState.mode === 'quiz')
+                ? (data.char === gameState.quizTarget.char)
+                : (data.word === gameState.quizTarget.word);
+
+            if (isCorrect) {
+                gameState.quizLocked = true;
+                sound.playCorrect();
+                block.userData.bounceVel = 7.2;
+                block.userData.spinVel = 9.0;
+                spawnParticles(block.position, 32);
+                triggerBearCelebrate(2, true);
+
+                const praise = PRAISE_PHRASES[Math.floor(Math.random() * PRAISE_PHRASES.length)];
+                showFeedbackToast(`${praise} 🎉`);
+                sound.speak(praise);
+                addStar();
+
+                if (gameState.stars < 5) {
+                    setTimeout(() => {
+                        hideFeedbackToast();
+                        if (gameState.mode === 'quiz') setupQuizMode();
+                        else if (gameState.mode === 'word') setupWordPairMode();
+                    }, 1850);
+                }
+            } else {
+                sound.playBoing();
+                block.userData.shakeTimer = 0.5;
+                if (gameState.mode === 'quiz') {
+                    showFeedbackToast(`이건 "${data.char}"예요! 다시 "${gameState.quizTarget.char}"를 찾아볼까요? 😊`);
+                    sound.speak(`이건 ${data.char}예요! 다시 ${gameState.quizTarget.char}를 찾아볼까요?`);
+                } else {
+                    showFeedbackToast(`이건 "${data.word}"예요! 다시 찾아볼까요? 😊`);
+                    sound.speak(`이건 ${data.word}예요! 다시 찾아볼까요?`);
+                }
+            }
+        }
+
+        function addStar() {
+            gameState.stars = Math.min(5, gameState.stars + 1);
+            updateStarUI();
+            if (gameState.stars >= 5) {
+                setTimeout(() => {
+                    sound.playFanfare();
+                    sound.speak('우와! 별 스티커 다섯 개를 다 모았어요! 정말 대단해요!');
+                    triggerBearCelebrate(5, true);
+                    spawnParticles(new THREE.Vector3(0, 2.5, 0), 60);
+                    document.getElementById('party-overlay').style.display = 'flex';
+                }, 1050);
+            }
+        }
+
+        function updateStarUI() {
+            document.querySelectorAll('.star-slot').forEach((el, idx) => {
+                if (idx < gameState.stars) {
+                    el.classList.remove('opacity-30');
+                    el.classList.add('star-earned');
+                } else {
+                    el.classList.add('opacity-30');
+                    el.classList.remove('star-earned');
+                }
+            });
+        }
+
+        function showFeedbackToast(msg) {
+            const el = document.getElementById('feedback-toast');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+        }
+
+        function hideFeedbackToast() {
+            document.getElementById('feedback-toast').classList.add('hidden');
+        }
+
+        /**
+         * =====================================================================
+         * 8. 메인 애니메이션 루프
+         * =====================================================================
+         */
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.getElapsedTime();
+
+            camera.position.x += (targetCamX - camera.position.x) * 2.5 * dt;
+            camera.position.y += (targetCamY - camera.position.y) * 2.5 * dt;
+            camera.lookAt(0, 1.5, 0);
+
+            if (sunGroup) sunGroup.rotation.z = elapsed * 0.25;
+
+            clouds.forEach(c => {
+                c.position.x += c.userData.speed * dt;
+                c.position.y = c.userData.baseY + Math.sin(elapsed * 1.2 + c.position.x) * 0.12;
+                if (c.position.x > 11) c.position.x = -11;
+            });
+
+            // 곰돌이 애니메이션 (점프 & 빙글 돌기)
+            if (bearGroup) {
+                if (bearAnim.jumping) {
+                    bearAnim.timer += dt * 5.8;
+                    const jumpY = Math.abs(Math.sin(bearAnim.timer)) * 0.95;
+                    bearGroup.position.y = bearGroup.userData.baseY + jumpY;
+                    bearGroup.userData.leftArm.rotation.z = 0.5 + Math.sin(bearAnim.timer * 2) * 0.85;
+                    bearGroup.userData.rightArm.rotation.z = -0.5 - Math.sin(bearAnim.timer * 2) * 0.85;
+                    if (bearAnim.spin) {
+                        bearGroup.rotation.y += dt * 8.0;
+                    }
+                    if (bearAnim.timer >= Math.PI) {
+                        bearAnim.timer = 0;
+                        bearAnim.happyLoop--;
+                        if (bearAnim.happyLoop <= 0) {
+                            bearAnim.jumping = false;
+                            bearAnim.spin = false;
+                            bearGroup.position.y = bearGroup.userData.baseY;
+                            bearGroup.rotation.y = bearGroup.userData.baseRotY;
+                        }
+                    }
+                } else {
+                    bearGroup.position.y = bearGroup.userData.baseY + Math.sin(elapsed * 2.4) * 0.05;
+                }
+            }
+
+            // [모드 1] 두 3D 블록이 중앙으로 슝~ 합체되는 애니메이션
+            if (gameState.mode === 'merge' && gameState.mergePhase === 'flying') {
+                gameState.mergeTimer += dt * 2.6;
+                const t = Math.min(1, gameState.mergeTimer);
+                const ease = t * t * (3 - 2 * t);
+                if (mergeLeftBlock && mergeRightBlock) {
+                    mergeLeftBlock.position.x = mergeLeftBlock.userData.baseX * (1 - ease);
+                    mergeRightBlock.position.x = mergeRightBlock.userData.baseX * (1 - ease);
+                    mergeLeftBlock.rotation.y += dt * 6;
+                    mergeRightBlock.rotation.y -= dt * 6;
+                }
+                if (t >= 1) {
+                    completeMerge();
+                }
+            }
+
+            // 3D 블록 일반 물리/부유 애니메이션
+            activeBlocks.forEach(block => {
+                const u = block.userData;
+                if (gameState.mergePhase === 'flying' && u.role === 'merge-part') return;
+
+                if (u.targetScale && block.scale.x < u.targetScale) {
+                    const nextS = Math.min(u.targetScale, block.scale.x + dt * 5.2);
+                    block.scale.setScalar(nextS);
+                }
+
+                if (u.bounceOffset > 0 || u.bounceVel !== 0) {
+                    u.bounceOffset += u.bounceVel * dt;
+                    u.bounceVel -= 22 * dt;
+                    if (u.bounceOffset <= 0) {
+                        u.bounceOffset = 0;
+                        u.bounceVel = 0;
+                    }
+                }
+
+                if (u.spinVel > 0.05) {
+                    block.rotation.y += u.spinVel * dt;
+                    u.spinVel *= Math.pow(0.08, dt);
+                } else {
+                    block.rotation.y += (Math.sin(elapsed * 1.5 + u.floatPhase) * 0.12 - block.rotation.y) * 4 * dt;
+                }
+
+                let shakeX = 0;
+                if (u.shakeTimer > 0) {
+                    u.shakeTimer -= dt;
+                    shakeX = Math.sin(u.shakeTimer * 40) * 0.18;
+                }
+
+                block.position.x = u.baseX + shakeX;
+                block.position.y = u.baseY + Math.sin(elapsed * 2.2 + u.floatPhase) * 0.11 + u.bounceOffset;
+            });
+
+            // 3D 파티클 업데이트
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                const u = p.userData;
+                p.position.x += u.vx * dt;
+                p.position.y += u.vy * dt;
+                p.position.z += u.vz * dt;
+                u.vy -= 9.8 * dt;
+                p.rotation.x += u.rotSpeed * dt;
+                p.rotation.y += u.rotSpeed * dt;
+                u.life -= dt * 1.1;
+                p.scale.setScalar(Math.max(0.01, u.life));
+                if (u.life <= 0) {
+                    scene.remove(p);
+                    p.material.dispose();
+                    particles.splice(i, 1);
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        /**
+         * =====================================================================
+         * 9. UI 생성 및 이벤트 바인딩
+         * =====================================================================
+         */
+        function buildPickers() {
+            const cWrap = document.getElementById('consonant-picker');
+            CONSONANTS.forEach((c, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'tile-btn shrink-0 w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-b from-sky-200 to-sky-300 text-sky-950 text-xl sm:text-2xl flex items-center justify-center';
+                btn.textContent = c.char;
+                btn.dataset.idx = idx;
+                btn.addEventListener('click', () => {
+                    stopAutoPlay();
+                    gameState.selC = idx;
+                    setupMergeStage(true);
+                });
+                cWrap.appendChild(btn);
+            });
+
+            const vWrap = document.getElementById('vowel-picker');
+            VOWELS.forEach((v, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'tile-btn shrink-0 w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-b from-pink-200 to-pink-300 text-pink-950 text-xl sm:text-2xl flex items-center justify-center';
+                btn.textContent = v.char;
+                btn.dataset.idx = idx;
+                btn.addEventListener('click', () => {
+                    stopAutoPlay();
+                    gameState.selV = idx;
+                    setupMergeStage(true);
+                });
+                vWrap.appendChild(btn);
+            });
+        }
+
+        function updateMergePickerHighlight() {
+            document.querySelectorAll('#consonant-picker button').forEach((btn, idx) => {
+                btn.classList.toggle('tile-btn-selected', idx === gameState.selC);
+            });
+            document.querySelectorAll('#vowel-picker button').forEach((btn, idx) => {
+                btn.classList.toggle('tile-btn-selected', idx === gameState.selV);
+            });
+        }
+
+        function populateExploreFilterValues() {
+            const valSel = document.getElementById('explore-filter-value');
+            valSel.innerHTML = '';
+            if (gameState.exploreFilterType === 'consonant') {
+                CONSONANTS.forEach((c, idx) => {
+                    const opt = document.createElement('option');
+                    opt.value = idx;
+                    opt.textContent = `${c.char}줄 (${combineHangul(idx, 0)}~${combineHangul(idx, 9)})`;
+                    valSel.appendChild(opt);
+                });
+            } else {
+                VOWELS.forEach((v, idx) => {
+                    const opt = document.createElement('option');
+                    opt.value = idx;
+                    opt.textContent = `${v.char}줄 (${combineHangul(0, idx)}~${combineHangul(13, idx)})`;
+                    valSel.appendChild(opt);
+                });
+            }
+            valSel.value = gameState.exploreFilterVal;
+        }
+
+        function bindUIEvents() {
+            // 게임 시작
+            document.getElementById('btn-start-game').addEventListener('click', () => {
+                sound.init();
+                sound.playCorrect();
+                gameState.started = true;
+                const overlay = document.getElementById('start-overlay');
+                overlay.style.opacity = '0';
+                setTimeout(() => {
+                    overlay.style.display = 'none';
+                    setupMergeStage(true);
+                }, 320);
+            });
+
+            // 4가지 모드 탭
+            document.getElementById('mode-merge').addEventListener('click', () => { sound.playPop(); setMode('merge'); });
+            document.getElementById('mode-explore').addEventListener('click', () => { sound.playPop(); setMode('explore'); });
+            document.getElementById('mode-quiz').addEventListener('click', () => { sound.playPop(); setMode('quiz'); });
+            document.getElementById('mode-word').addEventListener('click', () => { sound.playPop(); setMode('word'); });
+
+            // 모드 1 액션 버튼
+            document.getElementById('btn-do-merge').addEventListener('click', () => {
+                stopAutoPlay();
+                triggerMergeAnimation();
+            });
+            document.getElementById('btn-merge-repeat').addEventListener('click', () => {
+                stopAutoPlay();
+                triggerMergeAnimation();
+            });
+            document.getElementById('btn-merge-auto').addEventListener('click', toggleAutoPlay);
+            document.getElementById('btn-merge-random').addEventListener('click', () => {
+                stopAutoPlay();
+                gameState.selC = Math.floor(Math.random() * CONSONANTS.length);
+                gameState.selV = Math.floor(Math.random() * VOWELS.length);
+                setupMergeStage(true);
+            });
+
+            // 모드 2 필터 & 좌우 버튼
+            document.getElementById('explore-filter-type').addEventListener('change', (e) => {
+                sound.playPop();
+                gameState.exploreFilterType = e.target.value;
+                gameState.exploreFilterVal = 0;
+                gameState.exploreIndex = 0;
+                populateExploreFilterValues();
+                setupExploreMode(true);
+            });
+            document.getElementById('explore-filter-value').addEventListener('change', (e) => {
+                sound.playPop();
+                gameState.exploreFilterVal = parseInt(e.target.value, 10);
+                gameState.exploreIndex = 0;
+                setupExploreMode(true);
+            });
+            document.getElementById('btn-prev').addEventListener('click', () => {
+                sound.playPop();
+                const len = getExploreList().length;
+                gameState.exploreIndex = (gameState.exploreIndex - 1 + len) % len;
+                setupExploreMode(true);
+            });
+            document.getElementById('btn-next').addEventListener('click', () => {
+                sound.playPop();
+                const len = getExploreList().length;
+                gameState.exploreIndex = (gameState.exploreIndex + 1) % len;
+                setupExploreMode(true);
+            });
+            document.getElementById('explore-word-card').addEventListener('click', () => {
+                sound.playPop();
+                const item = getExploreList()[gameState.exploreIndex];
+                if (activeBlocks[0]) {
+                    activeBlocks[0].userData.bounceVel = 6.0;
+                    activeBlocks[0].userData.spinVel = 6.5;
+                    spawnParticles(activeBlocks[0].position, 14);
+                }
+                speakExploreSyllable(item);
+            });
+
+            // 모드 3, 4 다시 듣기 & 힌트
+            document.getElementById('btn-prompt-repeat').addEventListener('click', () => {
+                sound.playPop();
+                if (gameState.mode === 'quiz' && gameState.quizTarget) {
+                    sound.speak(`어떤 글자일까요? ${gameState.quizTarget.char}를 찾아보세요!`);
+                } else if (gameState.mode === 'word' && gameState.quizTarget) {
+                    sound.speak(`${gameState.quizTarget.word}! ${gameState.quizTarget.word} 글자는 어디 있을까?`);
+                }
+            });
+            document.getElementById('btn-quiz-hint').addEventListener('click', () => {
+                if (gameState.mode !== 'quiz' || !gameState.quizTarget) return;
+                sound.playPop();
+                const cObj = CONSONANTS[gameState.quizTarget.cIdx];
+                const vObj = VOWELS[gameState.quizTarget.vIdx];
+                showFeedbackToast(`💡 힌트: ${cObj.char} + ${vObj.char} = ?`);
+                sound.speak(`힌트! ${cObj.name}과 ${vObj.sound}가 합쳐진 글자예요!`);
+            });
+
+            // 사운드 & BGM 토글
+            document.getElementById('btn-bgm').addEventListener('click', () => {
+                const on = sound.toggleBgm();
+                const btn = document.getElementById('btn-bgm');
+                btn.style.opacity = on ? '1' : '0.6';
+                btn.textContent = on ? '🎵' : '🔇';
+            });
+            document.getElementById('btn-sound').addEventListener('click', () => {
+                sound.soundEnabled = !sound.soundEnabled;
+                const btn = document.getElementById('btn-sound');
+                btn.textContent = sound.soundEnabled ? '🔊' : '🔈';
+                btn.style.opacity = sound.soundEnabled ? '1' : '0.6';
+                if (!sound.soundEnabled) {
+                    sound.stopBgmLoop();
+                    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+                } else if (sound.bgmEnabled) {
+                    sound.startBgmLoop();
+                }
+            });
+
+            // 별 5개 파티 닫기
+            document.getElementById('btn-party-continue').addEventListener('click', () => {
+                sound.playPop();
+                gameState.stars = 0;
+                updateStarUI();
+                document.getElementById('party-overlay').style.display = 'none';
+                if (gameState.mode === 'quiz') setupQuizMode();
+                else if (gameState.mode === 'word') setupWordPairMode();
+            });
+        }
+
+        window.onload = function () {
+            initThree();
+            buildPickers();
+            populateExploreFilterValues();
+            bindUIEvents();
+            document.getElementById('btn-bgm').style.opacity = '0.6';
+
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(() => setupMergeStage(false));
+            } else {
+                setupMergeStage(false);
+            }
+            animate();
+        };
+    </script>
+</body>
+</html>
