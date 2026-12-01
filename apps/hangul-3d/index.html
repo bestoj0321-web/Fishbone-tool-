@@ -498,7 +498,6 @@
          */
         const VOICE_CLIPS = window.VOICE_CLIPS || {};
         const VOICE_HOT = [
-            '안녕! 자음과 모음을 합쳐서 글자를 만들어 보아요!',
             '어떤 글자일까요?', '찾아보세요!', '어디 있을까요?', '만나서,', '합치면,',
             '힌트!', '합쳐진 글자예요!', '앗! 이건 다른 글자예요. 다시 찾아볼까요?',
             '우와! 별 스티커 다섯 개를 다 모았어요! 정말 대단해요!'
@@ -871,7 +870,16 @@
                 this.voice.unlock();
                 this.warmTTS();
                 if (!this.voice.raw.size) this.voice.preloadRaw();
-                return this.voice.decodeRange(0, 60).then(() => this.voice.decodeRange(60, 999));
+                // 지금 화면의 첫 합체 문장(자음·모음·합치면·결과·단어)부터 준비한다
+                const c = CONSONANTS[gameState.selC];
+                const vo = VOWELS[gameState.selV];
+                const firstChar = combineHangul(gameState.selC, gameState.selV);
+                const firstWord = SYLLABLE_WORDS[firstChar];
+                const firstTokens = [c.name, vo.sound, '합치면,', firstChar];
+                if (firstWord) firstTokens.push(firstWord.word);
+                return Promise.all(firstTokens.map(t => this.voice.decode(t)))
+                    .then(() => this.voice.decodeRange(0, 60))
+                    .then(() => this.voice.decodeRange(60, 999));
             }
 
             speak(input) {
@@ -2048,10 +2056,8 @@
                 sound.init();
                 sound.playCorrect();
                 gameState.started = true;
-                // 첫 터치에서 오디오를 깨우고, 준비되는 대로 인사말을 들려준다
-                sound.warmUp().then(() => {
-                    setTimeout(() => sound.speak(['안녕! 자음과 모음을 합쳐서 글자를 만들어 보아요!']), 420);
-                });
+                // 첫 터치에서 오디오를 깨우고 음성 클립을 준비한다 (첫 음성은 첫 합체에서 바로 나온다)
+                sound.warmUp();
                 const overlay = document.getElementById('start-overlay');
                 overlay.style.opacity = '0';
                 setTimeout(() => {
